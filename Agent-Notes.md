@@ -1,0 +1,71 @@
+# Agent Notes
+
+Chronological log of major project steps. Timestamps are in UTC.
+
+## 2026-12-02 14:13 UTC
+
+- Added the contributor guide `AGENTS.md` describing the planned React Native and Expo finance app, anticipated workflows, conventions, testing, and architecture.
+- Established this file as the chronological record for future major project steps.
+
+## 2026-12-02 14:33 UTC
+
+- Added the Expo app under `finbuddy/` (Expo Router, TypeScript, and Android-ready starter tabs); project name is `finbuddy`.
+- Replaced the starter Home route with a sample personal finance dashboard featuring budget progress, balances, spending insight, category breakdown, recent activity, and an Add expense affordance.
+- Updated contributor and starter README guidance to use Yarn and match the app's actual folder structure. Figures shown on the dashboard are sample data.
+- Kept `yarn.lock` as the package lock and removed the leftover npm `package-lock.json`.
+
+## 2026-12-02 18:17 UTC
+
+- Wrote the root `AGENTS.md` for the existing FinBuddy app, covering Android-first development, planned Auth0 authentication, local SQLite storage, and two on-device spending and budget predictions. Recorded Python as a tentative training choice and the inference runtime as undecided.
+- Documented critical test scenarios, version-specific debugging, and the requirement to append a work-log entry after every task.
+- The current app snapshot contains `finbuddy/package-lock.json` and no `yarn.lock`. Left dependency setup outside this documentation task.
+- Ran the baseline TypeScript check. It reported missing CSS declarations for `animated-icon.web.tsx` and `theme.ts`, plus an incompatible ref in `app-tabs.web.tsx`. Expo lint would bootstrap missing ESLint dependencies and config. There is no test suite configured.
+
+## 2026-12-02 18:19 UTC
+
+- Verified JDK 19.0.2 on `PATH` and via `JAVA_HOME`, plus Android SDK package metadata under `ANDROID_HOME`. Installed packages include Build-Tools 36.0.0 and 37.0.0, CMake 3.22.1, NDK 27.1.12297006, Platform-Tools 37.0.3, and Android platforms 36 and 37.0 (both revision 2).
+- Verified that `adb devices -l` detects an authorized Samsung SM-A505F. The sandboxed command could not start the ADB daemon. It started successfully on the authorized retry.
+- Device and tool detection succeeded. The Android build and on-device smoke test are pending.
+
+## 2026-12-02 18:24 UTC
+
+- Ran `npm.cmd run android -- --localhost` from `finbuddy/`. The approved run installed Expo Go, connected Metro over ADB USB reverse, and bundled the Android app successfully.
+- Confirmed on the Samsung SM-A505F that the current Home route renders the Expo welcome template and displays the Home and Explore tabs. Left Metro running on port 8081.
+- Configured ESLint through Expo using the existing npm lockfile. Fixed the starter's TypeScript CSS declarations and web tab ref typing, and updated its web color-scheme hook to preserve the light server snapshot while observing client appearance changes. Expo lint and TypeScript checks passed.
+
+## 2026-12-02 18:42 UTC
+
+- Added Auth0 Universal Login, protected the existing Home and Explore routes, and added sign-out. Stored the tenant settings in ignored local configuration and documented callback setup and device test scenarios. Auth0's native Android library raised the minimum to API 26.
+- Lint, typecheck, five config scenarios, Android JavaScript bundling, and the web mobile sign-in notice passed. The Android development build hit Windows Ninja path-length and NDK linker errors. The retry with the copied NDK was declined, so the on-device Auth0 flow remains unverified.
+- Verified that `C:\fb-eee7a` (including the NDK copy in `ndk27`), `%TEMP%\fb-2ad20d`, and the earlier `%TEMP%\finbuddy-smoke-4xG90L` screenshot folder still exist. Expo also generated `finbuddy/android` in the workspace. The temporary `X:` mapping was removed.
+
+## 2026-12-02 18:48 UTC
+
+- Fixed the `A0Auth0` startup crash in Expo Go by checking native module registration before loading the Auth0 SDK. When the module is absent, FinBuddy displays a development-build message and keeps the signed-in routes locked. [Auth0 Expo quickstart](https://auth0.com/docs/quickstart/native/react-native-expo#troubleshooting-advanced)
+- Passed lint, typecheck, and five isolated SDK-loading checks. Launched the updated app in Expo Go on the Samsung and verified the development-build message in the on-device UI. Auth0 sign-in still requires a development build containing the native module.
+
+## 2026-12-02 19:05 UTC
+
+- Fixed the Windows Android build by using Ninja 1.12.1 and the existing space-free NDK copy. The APK built and installed from the short-path folder, then `app:assembleDebug` also passed in the original workspace after configuring ignored `android/local.properties` to use the same tools. The local settings point to tool copies under `C:\fb-eee7a`. [Windows build guide](https://docs.swmansion.com/react-native-reanimated/docs/guides/building-on-windows/)
+- Connected the installed FinBuddy development build to the workspace Metro server using ADB reverse. A cold launch over USB recovered from the initial blank screen. After adding the profile dependency, a fresh Metro session on port 8083 resolved a stale JavaScript module reference.
+- Replaced the Expo welcome screen with the signed-in Auth0 profile and requested the `profile` and `email` claims. The avatar tries the Auth0 photo, then Gravatar using a SHA-256 hash of the normalized email, then initials. Users without profile data see a default display name and initials. [Gravatar avatar API](https://docs.gravatar.com/sdk/images/)
+- Lint, typecheck, and five profile cases passed. Verified the profile fallback, Sign out, and both tabs on the Samsung with an existing session. A fresh sign-in with the new scopes is needed to verify a real avatar on-device.
+
+## 2026-12-02 19:27 UTC
+
+- Redesigned the login and related session-status screens with a green FinBuddy palette, light and dark styles, and Font Awesome Free Solid icons loaded through Expo Font. Preserved the existing Auth0 authorization flow and profile scopes.
+- Fixed the cancellation banner by checking Auth0's normalized `WebAuthError.type`. Updated the web Home tab href to the route group's typed path after Expo regenerated route types.
+- Passed lint, TypeScript, and eight text contrast checks. Verified the dark login UI and icons on the Samsung. The button opened the Auth0 browser, and cancelling returned to the ready login screen with Home and Explore hidden. A fresh account sign-in was outside this UI smoke test.
+
+## 2026-12-02 19:46 UTC
+
+- Redesigned Home with the shared green theme, Auth0 profile avatar, device-local greeting, and a disabled add-expense placeholder. Replaced Explore with Expenses. The recent list and full Expenses page share the same static records and use Font Awesome icons for Food, Bills, Rent, and Misc.
+- Added the monthly pie chart and category values. The chart renders fully red at and above the expected total, and the balance is negative when overspent. Demo amounts use integer INR minor units and document-shaped fixtures. NoSQL persistence is planned.
+- Passed lint and TypeScript. Ran fixture totals, date and currency filtering, ten greeting boundaries, and checks for the fully used and overspent chart states. Verified the populated Home on the Samsung, including the avatar and category slices, and used both View more and the bottom tabs to reach Expenses.
+
+## 2026-12-02 20:02 UTC
+
+- Added Expo SQLite with `users`, `categories`, and `expenses` tables. Expenses reference their owner and category through enforced foreign keys. The app loads profile, category icons, and expenses for the active Auth0 account.
+- Removed `src/finance/demo-finance.ts`. Moved the eight original sample expenses into a transactional SQLite seed that runs once per account. Stored the sample ₹35,000 forecast and its month on the user row to keep the schema to three tables.
+- Moved Sign out into the Home header beside Add expense. Rebuilt and installed the native development app from the original workspace and verified both header controls, the SQLite file, both finance screens, and the same seed values after a cold launch on the Samsung.
+- Passed lint, TypeScript, and SQLite checks for initialization, seed totals, date ordering, account isolation, invalid foreign keys and amounts, no re-seeding after deletion, and rollback after a failed seed.

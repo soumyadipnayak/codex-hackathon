@@ -1,10 +1,12 @@
 import { FontAwesomeFreeSolid } from '@react-native-vector-icons/fontawesome-free-solid';
+import { nativeApplicationVersion } from 'expo-application';
 import { openURL } from 'expo-linking';
 import { useRouter } from 'expo-router';
-import type { ComponentProps } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useState, type ComponentProps } from 'react';
+import { Alert, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { apiConnectionConfigured, checkApiConnection, showApiConnection } from '@/api/client';
 import { useSignOut } from '@/auth/use-sign-out';
 import { SignOutButton } from '@/components/sign-out-button';
 import { legalLinks, supportEmail } from '@/constants/public-website';
@@ -18,10 +20,28 @@ async function openSettingsLink(url: string, errorTitle: string, errorMessage: s
   }
 }
 
+const apiStatus = {
+  idle: 'Tap to check',
+  checking: 'Checking connection…',
+  connected: 'Connected',
+  failed: 'Couldn’t reach the API. Tap to retry.',
+};
+
 export function SettingsScreen() {
   const colors = useBrandPalette();
   const router = useRouter();
   const signOut = useSignOut();
+  const [connection, setConnection] = useState<keyof typeof apiStatus>('idle');
+
+  async function checkConnection() {
+    setConnection('checking');
+    try {
+      await checkApiConnection();
+      setConnection('connected');
+    } catch {
+      setConnection('failed');
+    }
+  }
 
   function goBack() {
     if (router.canGoBack()) {
@@ -52,7 +72,17 @@ export function SettingsScreen() {
           <SettingsRow title="Profile" icon="user" description="Coming soon" />
           <SettingsRow title="Terms" icon="file-lines" href={legalLinks.terms} />
           <SettingsRow title="Privacy" icon="shield-halved" href={legalLinks.privacy} />
-          <SettingsRow title="Help" icon="circle-question" href={`mailto:${supportEmail}?subject=FinBuddy%20support`} last />
+          <SettingsRow title="Help" icon="circle-question" href={`mailto:${supportEmail}?subject=FinBuddy%20support`} last={!showApiConnection} />
+          {showApiConnection && (
+            <SettingsRow
+              title="API connection"
+              icon="server"
+              description={apiConnectionConfigured ? apiStatus[connection] : 'API URL unavailable'}
+              onPress={apiConnectionConfigured ? checkConnection : undefined}
+              busy={connection === 'checking'}
+              last
+            />
+          )}
         </View>
         <View style={styles.logout}>
           <SignOutButton {...signOut} />
@@ -62,6 +92,9 @@ export function SettingsScreen() {
             </Text>
           )}
         </View>
+        {Platform.OS === 'android' && nativeApplicationVersion && (
+          <Text style={[styles.version, { color: colors.secondary }]}>Version {nativeApplicationVersion}</Text>
+        )}
       </ScrollView>
     </SafeAreaView>
   );
@@ -72,12 +105,14 @@ type SettingsRowProps = {
   icon: ComponentProps<typeof FontAwesomeFreeSolid>['name'];
   description?: string;
   href?: string;
+  onPress?: () => void;
+  busy?: boolean;
   last?: boolean;
 };
 
-function SettingsRow({ title, icon, description, href, last }: SettingsRowProps) {
+function SettingsRow({ title, icon, description, href, onPress, busy, last }: SettingsRowProps) {
   const colors = useBrandPalette();
-  const disabled = !href;
+  const disabled = busy || (!href && !onPress);
 
   function openLink() {
     if (!href) return;
@@ -92,9 +127,9 @@ function SettingsRow({ title, icon, description, href, last }: SettingsRowProps)
     <Pressable
       accessibilityRole={href ? 'link' : 'button'}
       accessibilityLabel={description ? `${title}, ${description}` : title}
-      accessibilityState={{ disabled }}
+      accessibilityState={{ disabled, busy }}
       disabled={disabled}
-      onPress={openLink}
+      onPress={onPress ?? openLink}
       style={({ pressed }) => [
         styles.row,
         pressed && { backgroundColor: colors.background },
@@ -105,7 +140,11 @@ function SettingsRow({ title, icon, description, href, last }: SettingsRowProps)
       <View style={[styles.rowBody, { borderColor: colors.border }, last && styles.lastRowBody]}>
         <View style={styles.label}>
           <Text style={[styles.title, { color: colors.ink }]}>{title}</Text>
-          {description && <Text style={[styles.description, { color: colors.secondary }]}>{description}</Text>}
+          {description && (
+            <Text accessibilityLiveRegion={onPress ? 'polite' : undefined} style={[styles.description, { color: colors.secondary }]}>
+              {description}
+            </Text>
+          )}
         </View>
         {href && <FontAwesomeFreeSolid name="arrow-up-right-from-square" size={13} color={colors.secondary} accessible={false} />}
       </View>
@@ -116,7 +155,7 @@ function SettingsRow({ title, icon, description, href, last }: SettingsRowProps)
 const styles = StyleSheet.create({
   screen: { flex: 1 },
   content: {
-    width: '100%', maxWidth: 620, alignSelf: 'center', gap: 20,
+    width: '100%', maxWidth: 620, alignSelf: 'center', flexGrow: 1, gap: 20,
     paddingHorizontal: 20, paddingTop: 14, paddingBottom: 20,
   },
   header: { flexDirection: 'row', alignItems: 'center', gap: 12 },
@@ -139,4 +178,5 @@ const styles = StyleSheet.create({
   title: { fontSize: 15, fontWeight: '700' },
   description: { fontSize: 12 },
   logout: { gap: 8 },
+  version: { marginTop: 'auto', textAlign: 'center', fontSize: 12 },
 });

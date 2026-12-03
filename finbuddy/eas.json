@@ -9,6 +9,9 @@
       "distribution": "store",
       "environment": "production",
       "developmentClient": false,
+      "env": {
+        "EXPO_PUBLIC_FINBUDDY_BUILD_PROFILE": "production"
+      },
       "android": {
         "buildType": "apk",
         "credentialsSource": "remote",
@@ -18,7 +21,10 @@
     },
     "alpha": {
       "extends": "production",
-      "environment": "preview"
+      "environment": "preview",
+      "env": {
+        "EXPO_PUBLIC_FINBUDDY_BUILD_PROFILE": "alpha"
+      }
     }
   }
 }

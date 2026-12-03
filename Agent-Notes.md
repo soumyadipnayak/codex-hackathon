@@ -177,3 +177,54 @@ Built-in ImageGen prompt used for the artwork.
 
 - Changed the shared Android workflow to use `changelog.md` as the body for both alpha and production drafts. Updated the changelog wording for both release types and documented the shared source in the README.
 - Passed Git whitespace checks and simulated both draft commands to verify that they read the changelog and apply the prerelease flag only to alpha. No cloud build or release was run.
+
+## 2026-12-03 16:29 UTC
+
+- Changed the Expo display name to FinBuddy. Preserved the Expo slug, app identifiers, and the user's workflow edits.
+- Verified the Android launcher label through Expo config introspection. Expo lint, TypeScript, and Git whitespace checks passed. No APK was rebuilt.
+
+## 2026-12-03 17:23 UTC
+
+- Added the `finbuddy_api` FastAPI project, a Python 3.14 uv virtual environment, and a locked dependency set. The API provides service and PostgreSQL health checks plus an Auth0 RS256 access-token check that verifies the issuer, audience, expiration, and subject against the tenant's signing keys.
+- Supplied Neon SQL for the `develop` branch to create the `finbuddy` database and schema and grant the `finbuddy_api` login table CRUD with future table grants scoped to the migration owner. Added an ignored local `.env` with the mobile app's Auth0 issuer, a proposed API identifier, and a placeholder database URL. [Neon roles](https://neon.com/docs/manage/roles) [Auth0 access tokens](https://auth0.com/docs/quickstart/backend/golang/interactive)
+- Passed five automated checks with locally signed JWTs and simulated database responses, a real local Uvicorn HTTP smoke test, lockfile validation, and whitespace checks. Live Neon and Auth0 verification need the development database URL and Auth0 API registration. The mobile app connection remains pending.
+
+## 2026-12-03 17:30 UTC
+
+- Verified live FastAPI connectivity to Neon using the expected database and runtime role with the client requiring TLS. Confirmed the runtime role lacks database creation, temporary table, and neon_superuser privileges. The application schema was absent. Kept the database health endpoint focused on connectivity and identity and documented how the owner can finish the schema grants with the existing database and login.
+- Verified the configured Auth0 issuer against live discovery and fetched its RS256 signing keys. Confirmed HTTP 200 for both health endpoints and HTTP 401 for a missing token. All five regression tests passed. A live Auth0 access token and the mobile client connection remain unverified. Updated the MVP checklist for the verified backend work.
+
+## 2026-12-03 17:41 UTC
+
+- Investigated the Auth0 Test token 401. The visible JWT header and issuer matched the configured RS256 issuer, but the API's local environment still used the original proposed audience. Updated the ignored API .env to the requested API subdomain and verified that a fresh settings load uses it.
+- All five regression tests passed. The screenshot did not include the token's audience or expiry. A fresh server start and a retry with a real access token remain pending. [Auth0 token validation](https://auth0.com/docs/secure/tokens/access-tokens/validate-access-tokens)
+
+## 2026-12-03 17:53 UTC
+
+- Added a development-only API connection check under Settings. The mobile client reads `EXPO_PUBLIC_API_URL` and calls `GET /health` with a five-second timeout. The ignored development environment points to `http://192.168.1.196:8000`. The status appears inline, and the check can be retried. Android debug builds use the existing cleartext allowance. The request carries no user data or credentials.
+- Verified the app on the signed-in Samsung SM-A505F. Settings displayed Connected, and FastAPI returned HTTP 200 to the phone's Wi-Fi address with USB forwarding disabled for the API. Added a Windows Firewall rule limited to the phone's current IP and TCP port 8000. Left the LAN API running and removed temporary USB API forwarding and the temporary loopback server.
+- Passed Expo lint, TypeScript, Git whitespace checks, and targeted client checks for HTTP errors, unexpected responses, and timeout. Marked Step 4 complete. The maintainer separately confirmed that a real Auth0 Test token returned its subject.
+
+## 2026-12-03 17:56 UTC
+
+- Merged the mobile API URL into the existing ignored finbuddy/.env.local and removed the redundant development override. Updated the Android Wi-Fi instructions and gated the API URL read with Expo's development flag.
+- Passed Expo lint, TypeScript, and Git whitespace checks. Verified with Android bundle exports that development contains the configured LAN URL and production excludes it.
+
+## 2026-12-03 17:58 UTC
+
+- The maintainer removed the API README and uv.lock and requested a lockfile-free uv workflow. Keep both files absent. Use `uv run --no-sync` with the existing virtual environment and `uv pip install -r pyproject.toml --group dev` for dependency installation. Verified that `uv run --no-sync` imports FastAPI from the project virtual environment and leaves uv.lock absent.
+
+## 2026-12-03 18:10 UTC
+
+- Enabled the public site's Download APK link and removed the Coming soon text and disabled styling. The Home page resolves the APK from the latest published GitHub release, with the latest release page as the fallback. Updated the Terms availability sentence and marked the website download complete in the MVP checklist.
+- Verified that the public GitHub API returns v1.0.0 and allows the website origin. A HEAD request to the published asset followed a redirect to HTTP 200 with attachment filename finbuddy-v1.0.0.apk. Passed JavaScript syntax, current and future release selection, fallback, and Git whitespace checks. Website changes remain local to develop. [v1.0.0 release](https://github.com/soumyadipnayak/codex-hackathon/releases/tag/v1.0.0)
+
+## 2026-12-03 18:19 UTC
+
+- Settings now shows the API connection check on local development and EAS alpha builds and the Android app's installed version at the bottom. Alpha enables the check with an HTTPS EXPO_PUBLIC_API_URL in the EAS preview environment. Local Android development still accepts the LAN URL.
+- Confirmed that the shared workflow already converts both manual tag inputs to Expo's user-facing version. Exercised the workflow's profile script and Expo's Android version mapping for alpha and production tags. Expo lint, TypeScript, Settings rendering checks for all profiles, Android alpha and production bundle exports, and Git whitespace checks passed.
+- Rebuilt and installed the development APK on the Samsung SM-A505F. Settings displayed Version 1.0.0 matching the installed versionName, and the API row showed Connected. No new cloud release was built.
+
+## 2026-12-03 18:22 UTC
+
+- Confirmed that the development FastAPI server binds to 192.168.1.196:8000. The docs returned HTTP 200 through that address, while both localhost and 127.0.0.1 refused the connection. The Android connection check uses the LAN address and requests /health. No server change was needed for the diagnosis.

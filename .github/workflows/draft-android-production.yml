@@ -1,4 +1,4 @@
-name: Draft FinBuddy Android production
+name: FinBuddy Android production workflow
 
 on:
   workflow_dispatch:
@@ -6,6 +6,7 @@ on:
       tag:
         description: Unused production tag (for example, v1.0.0)
         required: true
+        default: v1.0.0
         type: string
 
 permissions:

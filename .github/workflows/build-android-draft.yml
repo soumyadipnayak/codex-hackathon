@@ -72,6 +72,7 @@ jobs:
           npx --no-install tsc --noEmit
 
       - name: Build and download the signed APK
+        id: apk
         working-directory: finbuddy
         shell: bash
         env:
@@ -115,7 +116,11 @@ jobs:
           NODE
 
           result="$RUNNER_TEMP/finbuddy-eas-build.json"
-          apk="$RUNNER_TEMP/finbuddy-${RELEASE_TAG}.apk"
+          if [[ "$BUILD_PROFILE" == alpha ]]; then
+            apk="$RUNNER_TEMP/alpha.apk"
+          else
+            apk="$RUNNER_TEMP/release.apk"
+          fi
           npx --yes eas-cli@28.0.0 build --platform android --profile "$BUILD_PROFILE" --non-interactive --wait --json > "$result"
           url=$(jq -er '
             .[0] | select(.status == "FINISHED" and .platform == "ANDROID")
@@ -128,17 +133,19 @@ jobs:
           fi
           unzip -tq "$apk"
           unzip -p "$apk" assets/index.android.bundle > /dev/null
+          printf 'path=%s\n' "$apk" >> "$GITHUB_OUTPUT"
 
       - name: Create the draft GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
+          APK_PATH: ${{ steps.apk.outputs.path }}
         shell: bash
         run: |
           release_flags=()
           if [[ "$BUILD_PROFILE" == alpha ]]; then
             release_flags=(--prerelease --latest=false)
           fi
-          gh release create "$RELEASE_TAG" "$RUNNER_TEMP/finbuddy-${RELEASE_TAG}.apk" \
+          gh release create "$RELEASE_TAG" "$APK_PATH" \
             --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \
             --title "FinBuddy Android $RELEASE_TAG" \

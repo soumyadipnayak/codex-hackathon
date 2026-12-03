@@ -22,7 +22,7 @@ jobs:
       (inputs.profile == 'alpha' && github.ref == 'refs/heads/develop') ||
       (inputs.profile == 'production' && github.ref == 'refs/heads/main')
     runs-on: ubuntu-latest
-    environment: ${{ github.ref_name }}
+    environment: ${{ (inputs.profile == 'alpha' && 'develop') || (inputs.profile == 'production' && 'prod') || '' }}
     timeout-minutes: 120
     concurrency:
       group: finbuddy-android-release

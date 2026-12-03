@@ -267,3 +267,23 @@ Built-in ImageGen prompt used for the artwork.
 ## 2026-12-03 20:03 UTC
 
 - Simplified API URL handling in the shared Android build workflow. Both profiles now require EXPO_PUBLIC_API_URL and pass it through profile.env. The job selects the GitHub Environment named for the branch, so develop and main can supply different values. Removed the separate alpha-only validation. Verified YAML, Bash syntax, profile injection, and missing or blank value failures for both profiles. No EAS build was triggered. [GitHub Actions variables](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-variables)
+
+## 2026-12-03 20:17 UTC
+
+- Supplied SQL for provisioning the finbuddy database and schema on Neon's production branch and granting the finbuddy_api runtime role connection, schema usage, and table CRUD privileges. Confirmed PostgreSQL transaction and default-privilege behavior and Neon's password rotation guidance. No database changes were executed.
+
+## 2026-12-03 20:45 UTC
+
+- Confirmed that the mobile API client strips trailing slashes from EXPO_PUBLIC_API_URL before appending /health. Checked the resulting development health URL locally. Expo lint and TypeScript passed.
+
+## 2026-12-03 20:50 UTC
+
+- Checked the Android release workflow on develop and confirmed that it reads EXPO_PUBLIC_API_URL from the GitHub environment named after the selected branch. Alpha uses develop and production uses main when that workflow reaches main. The Pages workflow selects github-pages separately. Reviewed GitHub's environment variable scoping rules and passed Expo lint and TypeScript checks. GitHub environment settings were not modified. [GitHub environment documentation](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments)
+
+## 2026-12-03 20:55 UTC
+
+- Mapped the Android production workflow on main to the prod GitHub environment and kept alpha on develop. Documented where to set EXPO_PUBLIC_API_URL. Parsed the workflow YAML and exercised both callers, their branch guards and EAS profile URL injection with sample settings. Verified that Pages selects github-pages. Expo lint, TypeScript and Git whitespace checks passed. No GitHub Actions run or EAS build was triggered. [GitHub workflow environment syntax](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idenvironment)
+
+## 2026-12-03 20:57 UTC
+
+- Made both Android GitHub environment mappings explicit. Alpha selects develop and production selects prod. Parsed the YAML and verified both supported profiles, unsupported profiles, and the branch guards. Expo lint, TypeScript, and Git whitespace checks passed.

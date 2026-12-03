@@ -47,6 +47,7 @@ The public site is a separate static project. It hosts the product overview and 
 - The [website workflow](.github/workflows/deploy-finbuddy-pfw.yml) deploys the static site from `main` to GitHub Pages.
 - The manual [Android alpha workflow](.github/workflows/draft-android-alpha.yml) uses Expo Build to produce a signed APK from `develop` and attaches it to a draft GitHub prerelease. The release body comes from [the changelog](changelog.md).
 - The manual [Android production workflow](.github/workflows/draft-android-production.yml) builds a signed APK from `main` and attaches it to a draft stable release. It uses the same [changelog](changelog.md) for the release body.
+- Set `EXPO_PUBLIC_API_URL` in the `develop` GitHub environment for alpha builds and in `prod` for production builds.
 
 ## Roadmap
 

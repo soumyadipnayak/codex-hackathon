@@ -5,8 +5,10 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useSignOut } from '@/auth/use-sign-out';
 import { SignOutButton } from '@/components/sign-out-button';
 import { useBrandPalette } from '@/hooks/use-brand-palette';
+import { useLocalClock } from '@/hooks/use-local-clock';
 
 import { loadFinanceAccount, type AccountProfile } from './database';
+import { getLocalMonth } from './expenses';
 
 type FinanceData = Awaited<ReturnType<typeof loadFinanceAccount>>;
 type LoadState = { status: 'loading' | 'error' } | { status: 'ready'; data: FinanceData };
@@ -14,19 +16,20 @@ const FinanceContext = createContext<FinanceData | null>(null);
 
 export function FinanceProvider({ account, children }: PropsWithChildren<{ account: AccountProfile }>) {
   const { id, name, email, picture } = account;
+  const month = getLocalMonth(useLocalClock());
   const [state, setState] = useState<LoadState>({ status: 'loading' });
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let current = true;
-    void loadFinanceAccount({ id, name, email, picture }).then(
+    void loadFinanceAccount({ id, name, email, picture }, month).then(
       (data) => { if (current) setState({ status: 'ready', data }); },
       () => { if (current) setState({ status: 'error' }); },
     );
     return () => { current = false; };
-  }, [id, name, email, picture, attempt]);
+  }, [id, name, email, picture, month, attempt]);
 
-  if (state.status !== 'ready') {
+  if (state.status !== 'ready' || state.data.budget.month !== month) {
     return <FinanceStatus error={state.status === 'error'} retry={() => {
       setState({ status: 'loading' });
       setAttempt((previous) => previous + 1);

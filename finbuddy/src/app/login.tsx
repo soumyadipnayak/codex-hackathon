@@ -12,7 +12,7 @@ export default function LoginScreen() {
 
   return (
     <AuthScreen
-      title="Welcome back"
+      title="Welcome to FinBuddy"
       message="Your browser will open for sign-in. You’ll return to FinBuddy when you’re done."
       signIn={signIn}
     />

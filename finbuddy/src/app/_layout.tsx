@@ -55,6 +55,7 @@ function ProtectedRoutes() {
       </Stack.Protected>
       <Stack.Protected guard={signedIn}>
         <Stack.Screen name="(app)" />
+        <Stack.Screen name="settings" options={{ title: 'Settings' }} />
       </Stack.Protected>
     </Stack>
   );

@@ -1,5 +1,5 @@
 import { FontAwesomeFreeSolid } from '@react-native-vector-icons/fontawesome-free-solid';
-import { ActivityIndicator, Pressable, StyleSheet } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text } from 'react-native';
 
 import { useBrandPalette } from '@/hooks/use-brand-palette';
 
@@ -9,25 +9,27 @@ export function SignOutButton({ run, pending }: { run: () => void; pending: bool
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={pending ? 'Signing out' : 'Sign out'}
+      accessibilityLabel={pending ? 'Logging out' : 'Log out'}
       accessibilityState={{ disabled: pending, busy: pending }}
       onPress={run}
       disabled={pending}
       style={({ pressed }) => [styles.button, {
-        backgroundColor: colors.surface, borderColor: colors.border, opacity: pressed ? 0.65 : 1,
+        backgroundColor: colors.errorBackground, opacity: pressed ? 0.7 : 1,
       }]}>
       {pending ? (
-        <ActivityIndicator size="small" color={colors.secondary} />
+        <ActivityIndicator size="small" color={colors.error} />
       ) : (
-        <FontAwesomeFreeSolid name="right-from-bracket" size={17} color={colors.ink} accessible={false} />
+        <FontAwesomeFreeSolid name="right-from-bracket" size={17} color={colors.error} accessible={false} />
       )}
+      <Text style={[styles.label, { color: colors.error }]}>{pending ? 'Logging out…' : 'Log out'}</Text>
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
   button: {
-    width: 44, height: 44, borderRadius: 15, borderWidth: 1,
-    alignItems: 'center', justifyContent: 'center',
+    minHeight: 52, borderRadius: 16, paddingHorizontal: 16, paddingVertical: 12,
+    flexDirection: 'row', alignItems: 'center', gap: 11,
   },
+  label: { flexShrink: 1, fontSize: 16, fontWeight: '700' },
 });

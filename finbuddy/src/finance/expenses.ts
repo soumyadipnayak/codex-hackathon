@@ -26,33 +26,30 @@ export type Expense = {
 };
 
 export type MonthlyBudget = { month: string; expectedMinor: number | null; currency: string };
+export type CategorySpending = { id: ExpenseCategory; amountMinor: number };
 
-export function getCurrentBudget(now: Date, saved?: { budgetMonth: string; expectedMinor: number }): MonthlyBudget {
-  const month = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+export function getLocalMonth(now: Date) {
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+}
+
+export function getMonthBudget(month: string, saved: { budgetMonth: string; expectedMinor: number }): MonthlyBudget {
   return {
     month,
     currency: 'INR',
-    expectedMinor: saved?.budgetMonth === month ? saved.expectedMinor : null,
+    expectedMinor: saved.budgetMonth === month ? saved.expectedMinor : null,
   };
 }
 
-export function getBudgetSummary(budget: MonthlyBudget, expenses: readonly Expense[]) {
-  const totals: Record<ExpenseCategory, number> = { food: 0, bills: 0, rent: 0, misc: 0 };
-  let spentMinor = 0;
-  for (const expense of expenses) {
-    if (expense.currency !== budget.currency || expense.occurredOn.slice(0, 7) !== budget.month) {
-      continue;
-    }
-    totals[expense.category] += expense.amountMinor;
-    spentMinor += expense.amountMinor;
-  }
-
+export function getBudgetSummary(budget: MonthlyBudget, spending: readonly CategorySpending[]) {
+  const totals = new Map(spending.map(({ id, amountMinor }) => [id, amountMinor]));
+  const categories = categoryIds.map((id) => ({ id, amountMinor: totals.get(id) ?? 0 }));
+  const spentMinor = categories.reduce((sum, item) => sum + item.amountMinor, 0);
   const remainingMinor = budget.expectedMinor === null ? null : budget.expectedMinor - spentMinor;
   return {
     spentMinor,
     remainingMinor,
     exhausted: remainingMinor !== null && remainingMinor <= 0 && (budget.expectedMinor !== 0 || spentMinor > 0),
-    categories: categoryIds.map((id) => ({ id, amountMinor: totals[id] })),
+    categories,
   };
 }
 

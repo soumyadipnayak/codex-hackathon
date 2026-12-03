@@ -107,3 +107,14 @@ Built-in ImageGen prompt used for the artwork.
 - Drafted Terms and Privacy using the current Auth0, Gravatar, and local SQLite behavior. Used the maintainer’s publicly listed personal-site email as the draft contact. The disabled Android APK button shows Coming soon until a release exists.
 - Added a GitHub Pages workflow that uploads only `finbuddy_pfw/`. Push triggers are limited to relevant changes on `main`, and the deploy job also checks the full branch ref for manual runs. Updated the MVP checklist. Repository Pages setup, live deployment, legal review, and APK availability are pending. [GitHub Pages setup](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site)
 - Verified all three pages under the GitHub Pages project path in headless Chrome at four viewport widths, including light and dark themes, local links, disabled download, and the mobile menu with Escape. Tested with CDNs blocked for local fallback and confirmed both external CSS URLs returned HTTP 200 separately. Parsed the workflow YAML, checked its branch and artifact conditions, confirmed the icon matches the app asset, and ran JavaScript syntax and Git whitespace checks.
+
+## 2026-12-03 12:56 UTC
+
+- Marked the public website deployment complete after the maintainer configured GitHub Pages. Both legal pages returned HTTP 200 at their direct HTTPS URLs on the custom domain. [Terms of Use](https://finbuddy.soumyadipnayak.in/terms.html) [Privacy Policy](https://finbuddy.soumyadipnayak.in/privacy.html)
+- Added a disclaimer directly beneath Continue to sign in, with separate inline Expo Router links and shared public website URL constants. Marked Goal 2 complete in the MVP checklist.
+- Passed Expo lint, TypeScript, Git whitespace checks, and Android Metro bundling. On the Samsung SM-A505F, both links opened their respective URLs in Chrome, and Back returned to sign-in. The Auth0 button opened a Chrome Custom Tab and returned to the ready state after cancellation. No credentials were entered. Left the development build on the sign-in screen with Metro on port 8086.
+
+## 2026-12-03 13:02 UTC
+
+- Changed the sign-in greeting to “Welcome to FinBuddy” and centered it in a larger, heavier type style. Replaced the coin wordmark and large decorative artwork in the shared authentication layout with a small, centered copy of the existing FinBuddy wallet logo.
+- Passed Expo lint, TypeScript, and Git whitespace checks. Visually verified the centered logo and heading in dark mode on the Samsung SM-A505F and confirmed that the sign-in button and both legal links remained visible. Left the updated screen open on the device.

@@ -7,11 +7,11 @@ Planned on 2026-12-03. Work will proceed step by step as requested.
 - [x] Build a simple public site in `finbuddy_pfw/` with HTML, CSS, and JavaScript. Use Tailwind CSS from its CDN distribution and Font Awesome from Cloudflare's CDN.
 - [ ] Connect the Home page download to GitHub Releases once there is an Android APK. The button is disabled and marked Coming soon.
 - [x] Add draft Terms and Privacy pages for review.
-- [ ] Deploy to GitHub Pages after repository setup. The GitHub Actions workflow is ready and deploys from `main` only.
+- [x] Deploy to GitHub Pages from `main`. The site is live at [finbuddy.soumyadipnayak.in](https://finbuddy.soumyadipnayak.in/).
 
 ## 2. Sign-in disclaimer
 
-- [ ] Add a disclaimer below the app's Sign in button with links to the public Terms and Privacy pages.
+- [x] Add a disclaimer below the app's Sign in button with links to the public Terms and Privacy pages.
 
 ## 3. Settings
 

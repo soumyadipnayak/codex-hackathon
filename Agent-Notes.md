@@ -287,3 +287,8 @@ Built-in ImageGen prompt used for the artwork.
 ## 2026-12-03 20:57 UTC
 
 - Made both Android GitHub environment mappings explicit. Alpha selects develop and production selects prod. Parsed the YAML and verified both supported profiles, unsupported profiles, and the branch guards. Expo lint, TypeScript, and Git whitespace checks passed.
+
+## 2026-12-03 21:23 UTC
+
+- Named Android draft release assets alpha.apk for alpha and release.apk for production. The build step passes the verified APK path to the draft release step. The public download button now links directly to the stable release asset and no longer queries the GitHub API.
+- Parsed the workflow YAML, checked Bash syntax, simulated both APK uploads and a failed verification, and checked the site's static link. Expo lint, TypeScript, and Git whitespace checks passed. The live URL currently returns HTTP 404 because v1.0.0 carries finbuddy-v1.0.0.apk. No build or release ran. [GitHub release asset links](https://docs.github.com/en/repositories/releasing-projects-on-github/linking-to-releases)

@@ -1,0 +1,21 @@
+name: Draft FinBuddy Android production
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Unused production tag (for example, v1.0.0)
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  draft-android-production:
+    uses: ./.github/workflows/build-android-draft.yml
+    with:
+      tag: ${{ inputs.tag }}
+      profile: production
+    secrets:
+      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}

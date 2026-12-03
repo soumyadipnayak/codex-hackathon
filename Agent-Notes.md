@@ -152,3 +152,28 @@ Built-in ImageGen prompt used for the artwork.
 - Added a manual, main-only GitHub Actions workflow for Android alpha releases. It checks for an unused alpha tag, builds a standalone APK through Expo Build using the SDK 58 image and an EAS-managed signing key, checks that the downloaded APK contains the bundled app, and attaches it to a draft prerelease using `changelog.md`. The workflow leaves publication to the maintainer.
 - Configured EAS to increment Android build numbers and use the alpha tag as the display version. GitHub Actions supplies the Auth0 domain, native client ID, Expo project owner, and project ID as variables. The Expo access token is the only repository secret this workflow needs. [Expo access tokens](https://docs.expo.dev/accounts/programmatic-access/) [Expo Build from CI](https://docs.expo.dev/build/building-on-ci/)
 - Passed Expo lint, TypeScript, Git whitespace, workflow YAML and shell checks, tag and input checks, and Expo Android configuration introspection with synthetic values. No cloud build or release was run. The Expo project link, Android signing credentials, and GitHub Actions settings are pending maintainer setup.
+
+## 2026-12-03 14:39 UTC
+
+- Updated the public website’s Home tagline to “Your all-in-one personal finance manager” and replaced the Android icon with the Font Awesome solid coin stack. Added © 2026 Soumyadip Nayak, linking the name to the personal website, in the footer on Home, Terms, and Privacy.
+- Verified all three pages at four viewport widths in headless Chrome with the live CDN stylesheets. Confirmed the coin glyph renders, the footer links point to the intended addresses, the personal site returns HTTP 200, and Git whitespace checks pass. The GitHub Pages workflow will deploy the edits when they reach `main`.
+
+## 2026-12-03 15:04 UTC
+
+- Added a root README covering the FinBuddy alpha, tech stack, repository layout, app and website architecture, release workflows, MVP roadmap, and MIT license. Kept the README at overview level per the maintainer’s request.
+- Verified the architecture section, all ten local links, and Git whitespace checks. This was a documentation-only change.
+
+## 2026-12-03 15:39 UTC
+
+- Removed the eight sample expenses and the sample ₹35,000 forecast inserted by the first-sign-in account setup. New accounts have an empty ledger and no forecast. The SQLite schema and default categories are unchanged. Existing local records are preserved because older builds did not tag sample rows.
+- Updated the README and next alpha release notes to describe the empty state. Reproduced the old seed in an isolated SQLite database and verified that fresh and repeat sign-in stay empty, a month rollover leaves the forecast unset, and existing account records remain intact. Passed Expo lint, TypeScript, Android bundle export, and Git whitespace checks. A replacement APK has not been built.
+
+## 2026-12-03 15:44 UTC
+
+- Added a manual Android production workflow for unused stable tags on `main`. It uses the EAS production environment with the existing GitHub Actions configuration. Alpha and production share APK build and verification steps. The final step creates a draft GitHub release with generated notes for production or the existing changelog for alpha.
+- Passed lint, TypeScript, and Git whitespace checks. Validated workflow YAML and Bash syntax, simulated both release paths, and confirmed that invalid or duplicate tags and build, download, or APK failures prevent draft creation. No cloud build or release was run.
+
+## 2026-12-03 15:47 UTC
+
+- Changed the shared Android workflow to use `changelog.md` as the body for both alpha and production drafts. Updated the changelog wording for both release types and documented the shared source in the README.
+- Passed Git whitespace checks and simulated both draft commands to verify that they read the changelog and apply the prerelease flag only to alpha. No cloud build or release was run.

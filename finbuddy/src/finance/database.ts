@@ -74,38 +74,14 @@ export async function initializeFinanceDatabase(db: SQLiteDatabase) {
   });
 }
 
-export async function readFinanceAccount(db: SQLiteDatabase, account: AccountProfile, now = new Date(), month = getLocalMonth(now)) {
-  const budgetMonth = getLocalMonth(now);
-  const today = `${budgetMonth}-${String(now.getDate()).padStart(2, '0')}`;
-  await db.withTransactionAsync(async () => {
-    const inserted = await db.runAsync(`
-      INSERT INTO users (id, name, email, picture, budget_month, expected_minor)
-      VALUES (?, ?, ?, ?, ?, 3500000) ON CONFLICT(id) DO NOTHING
-    `, account.id, account.name, account.email, account.picture, budgetMonth);
-
-    if (!inserted.changes) {
-      await db.runAsync('UPDATE users SET name = ?, email = ?, picture = ? WHERE id = ?',
-        account.name, account.email, account.picture, account.id);
-      return;
-    }
-
-    await db.runAsync(`
-      WITH seed(title, category, amount, days_ago) AS (VALUES
-        ('Fresh Market', 'food', 148000, 0),
-        ('Internet bill', 'bills', 46000, 1),
-        ('Everyday supplies', 'misc', 180000, 2),
-        ('Corner Café', 'food', 68000, 3),
-        ('Electricity bill', 'bills', 160000, 4),
-        ('Monthly rent', 'rent', 1320000, 5),
-        ('Grocery top-up', 'food', 202000, 6),
-        ('Home essentials', 'misc', 120000, 7)
-      )
-      INSERT INTO expenses (user_id, category_id, title, amount_minor, occurred_on, currency)
-      SELECT ?, category, title, amount,
-             max(date(?, 'start of month'), date(?, '-' || days_ago || ' days')), 'INR'
-      FROM seed ORDER BY days_ago DESC
-    `, account.id, today, today);
-  });
+export async function readFinanceAccount(db: SQLiteDatabase, account: AccountProfile, month = getLocalMonth(new Date())) {
+  // An empty budget month represents no saved forecast in the existing schema.
+  await db.runAsync(`
+    INSERT INTO users (id, name, email, picture, budget_month, expected_minor)
+    VALUES (?, ?, ?, ?, '', 0)
+    ON CONFLICT(id) DO UPDATE SET
+      name = excluded.name, email = excluded.email, picture = excluded.picture
+  `, account.id, account.name, account.email, account.picture);
 
   const [user, categories, recentExpenses] = await Promise.all([
     db.getFirstAsync<StoredAccount>(`
@@ -158,8 +134,7 @@ function openFinanceDatabase() {
 
 export function loadFinanceAccount(account: AccountProfile, month: string) {
   // Use one connection for startup transactions so foreign-key enforcement remains enabled.
-  const now = new Date();
-  const request = accountWork.then(async () => readFinanceAccount(await openFinanceDatabase(), account, now, month));
+  const request = accountWork.then(async () => readFinanceAccount(await openFinanceDatabase(), account, month));
   accountWork = request.then(() => undefined, () => undefined);
   return request;
 }

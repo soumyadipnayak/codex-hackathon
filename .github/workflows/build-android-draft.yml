@@ -1,0 +1,140 @@
+name: Build Android APK and draft release
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        required: true
+        type: string
+      profile:
+        required: true
+        type: string
+    secrets:
+      EXPO_TOKEN:
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-draft:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    concurrency:
+      group: finbuddy-android-release
+      cancel-in-progress: false
+    env:
+      RELEASE_TAG: ${{ inputs.tag }}
+      BUILD_PROFILE: ${{ inputs.profile }}
+    steps:
+      - name: Check out the selected commit
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Check the release tag is available
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          version_pattern='^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)'
+          case "$BUILD_PROFILE" in
+            alpha) tag_pattern="$version_pattern-alpha\.[1-9][0-9]*$"; example=v1.0.0-alpha.1 ;;
+            production) tag_pattern="$version_pattern$"; example=v1.0.0 ;;
+            *) echo "::error::Unsupported build profile."; exit 1 ;;
+          esac
+          if [[ ! "$RELEASE_TAG" =~ $tag_pattern ]]; then
+            echo "::error::Use a $BUILD_PROFILE tag such as $example."
+            exit 1
+          fi
+          refs=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$RELEASE_TAG" --jq '.[].ref')
+          releases=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].tag_name')
+          if grep -Fxq "refs/tags/$RELEASE_TAG" <<< "$refs" || grep -Fxq "$RELEASE_TAG" <<< "$releases"; then
+            echo "::error::This tag already exists or has a release. Choose an unused release tag."
+            exit 1
+          fi
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+          package-manager-cache: false
+
+      - name: Install app dependencies and check the source
+        working-directory: finbuddy
+        run: |
+          npm ci
+          npm run lint
+          npx --no-install tsc --noEmit
+
+      - name: Build and download the signed APK
+        working-directory: finbuddy
+        shell: bash
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          EXPO_PUBLIC_AUTH0_DOMAIN: ${{ vars.EXPO_PUBLIC_AUTH0_DOMAIN }}
+          EXPO_PUBLIC_AUTH0_CLIENT_ID: ${{ vars.EXPO_PUBLIC_AUTH0_CLIENT_ID }}
+          FINBUDDY_EAS_OWNER: ${{ vars.FINBUDDY_EAS_OWNER }}
+          FINBUDDY_EAS_PROJECT_ID: ${{ vars.FINBUDDY_EAS_PROJECT_ID }}
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs');
+          const required = [
+            'EXPO_TOKEN',
+            'EXPO_PUBLIC_AUTH0_DOMAIN',
+            'EXPO_PUBLIC_AUTH0_CLIENT_ID',
+            'FINBUDDY_EAS_OWNER',
+            'FINBUDDY_EAS_PROJECT_ID',
+          ];
+          for (const key of required) {
+            if (!process.env[key]?.trim()) throw new Error(`Missing GitHub Actions secret or variable: ${key}`);
+          }
+          const domain = process.env.EXPO_PUBLIC_AUTH0_DOMAIN.trim();
+          if (!/^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i.test(domain)) {
+            throw new Error('EXPO_PUBLIC_AUTH0_DOMAIN must be a hostname without a scheme or path.');
+          }
+          const config = JSON.parse(fs.readFileSync('eas.json', 'utf8'));
+          // Profile variables are available during local config evaluation and on the EAS builder.
+          const profile = config.build[process.env.BUILD_PROFILE];
+          profile.env = {
+            ...profile.env,
+            EXPO_PUBLIC_AUTH0_DOMAIN: domain,
+            EXPO_PUBLIC_AUTH0_CLIENT_ID: process.env.EXPO_PUBLIC_AUTH0_CLIENT_ID.trim(),
+            FINBUDDY_EAS_OWNER: process.env.FINBUDDY_EAS_OWNER.trim(),
+            FINBUDDY_EAS_PROJECT_ID: process.env.FINBUDDY_EAS_PROJECT_ID.trim(),
+            FINBUDDY_RELEASE_VERSION: process.env.RELEASE_TAG.slice(1),
+          };
+          fs.writeFileSync('eas.json', JSON.stringify(config, null, 2) + '\n');
+          NODE
+
+          result="$RUNNER_TEMP/finbuddy-eas-build.json"
+          apk="$RUNNER_TEMP/finbuddy-${RELEASE_TAG}.apk"
+          npx --yes eas-cli@28.0.0 build --platform android --profile "$BUILD_PROFILE" --non-interactive --wait --json > "$result"
+          url=$(jq -er '
+            .[0] | select(.status == "FINISHED" and .platform == "ANDROID")
+            | (.artifacts.applicationArchiveUrl // .artifacts.buildUrl)
+            | select(type == "string" and startswith("https://"))
+          ' "$result")
+          if ! curl --fail --silent --location --retry 3 --proto '=https' --proto-redir '=https' --output "$apk" "$url"; then
+            echo "::error::Could not download the APK from Expo Build."
+            exit 1
+          fi
+          unzip -tq "$apk"
+          unzip -p "$apk" assets/index.android.bundle > /dev/null
+
+      - name: Create the draft GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          release_flags=()
+          if [[ "$BUILD_PROFILE" == alpha ]]; then
+            release_flags=(--prerelease --latest=false)
+          fi
+          gh release create "$RELEASE_TAG" "$RUNNER_TEMP/finbuddy-${RELEASE_TAG}.apk" \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "FinBuddy Android $RELEASE_TAG" \
+            --notes-file changelog.md \
+            --draft "${release_flags[@]}"

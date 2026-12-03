@@ -69,3 +69,23 @@ Chronological log of major project steps. Timestamps are in UTC.
 - Removed `src/finance/demo-finance.ts`. Moved the eight original sample expenses into a transactional SQLite seed that runs once per account. Stored the sample ₹35,000 forecast and its month on the user row to keep the schema to three tables.
 - Moved Sign out into the Home header beside Add expense. Rebuilt and installed the native development app from the original workspace and verified both header controls, the SQLite file, both finance screens, and the same seed values after a cold launch on the Samsung.
 - Passed lint, TypeScript, and SQLite checks for initialization, seed totals, date ordering, account isolation, invalid foreign keys and amounts, no re-seeding after deletion, and rollback after a failed seed.
+
+## 2026-12-03 05:33 UTC
+
+- Replaced the Expo launcher and splash artwork with a mint FinBuddy wallet. The built-in ImageGen artwork was exported to `finbuddy/assets/images/finbuddy-icon.png` and transparent foreground and monochrome variants in the same folder. The iOS launcher inherits the top-level icon and the web favicon shares it.
+- Audited the asset references. `app.json` now points only to the three FinBuddy PNGs. The previous Expo launcher and splash assets are unreferenced. The tab, React, and tutorial images appear only in the optional reset script. Expo logo and badge images still have references in unused starter components. The starter files are still on disk.
+- Passed lint, TypeScript, asset sizing, PNG transparency, and adaptive mask checks. Expo prebuild regenerated the Android resources. Gradle built and installed the APK on the Samsung, and the app reached its main UI after a cold launch. Verified the adaptive resources in the APK and the ICO favicon served by Metro. iOS was configured but its native build was not run.
+
+Built-in ImageGen prompt used for the artwork.
+
+> Use case: logo-brand. Asset type: square mobile app icon foreground for FinBuddy, a personal finance app. On a genuinely transparent square canvas, draw one centered, flat mint-green (#C4EF9F) wallet mark with a rounded silhouette and a small circular clasp cut out to transparency. A single diagonal offset card tucked behind the wallet gives the mark a distinct silhouette. Use crisp, bold shapes and keep every visible pixel inside the central 60% of the square so Android launcher masks can crop safely. The wallet and card should read at 24 px. Solid mint only, with transparent negative space. No background tile, border, glow, text, gradients, shadows, or mockup.
+
+## 2026-12-03 05:43 UTC
+
+- Removed 23 starter asset files and their empty directories. Only the three `finbuddy-icon*.png` files remain in `finbuddy/assets/`. Removed the unused starter artwork components and reset-script references.
+- Verified the icon hashes, Expo asset paths, Android Metro bundle, web favicon, reset-script syntax, lint, and TypeScript. The web login smoke check encountered the existing `expo-sqlite` WebAssembly resolution error.
+
+## 2026-12-03 05:48 UTC
+
+- Reviewed the restored Expo reset script. All assets it listed had already been removed, and its full reset would replace FinBuddy's source with blank screens. Deleted the script and its npm command, plus four unreferenced starter components.
+- Verified that the FinBuddy routes, SQLite code, and three icon assets remain in place. No references to the removed boilerplate remain. Lint, TypeScript, and Android Metro bundling passed.

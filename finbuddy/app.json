@@ -4,26 +4,24 @@
     "slug": "finbuddy",
     "version": "1.0.0",
     "orientation": "portrait",
-    "icon": "./assets/images/icon.png",
+    "icon": "./assets/images/finbuddy-icon.png",
     "scheme": "finbuddy",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "bundleIdentifier": "com.finbuddy.app",
-      "icon": "./assets/expo.icon"
+      "bundleIdentifier": "com.finbuddy.app"
     },
     "android": {
       "package": "com.finbuddy.app",
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
-        "foregroundImage": "./assets/images/android-icon-foreground.png",
-        "backgroundImage": "./assets/images/android-icon-background.png",
-        "monochromeImage": "./assets/images/android-icon-monochrome.png"
+        "backgroundColor": "#18372A",
+        "foregroundImage": "./assets/images/finbuddy-icon-foreground.png",
+        "monochromeImage": "./assets/images/finbuddy-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false
     },
     "web": {
       "output": "server",
-      "favicon": "./assets/images/favicon.png"
+      "favicon": "./assets/images/finbuddy-icon.png"
     },
     "plugins": [
       "expo-router",
@@ -32,9 +30,9 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#208AEF",
-          "image": "./assets/images/splash-icon.png",
-          "imageWidth": 76
+          "backgroundColor": "#18372A",
+          "image": "./assets/images/finbuddy-icon-foreground.png",
+          "imageWidth": 144
         }
       ]
     ],

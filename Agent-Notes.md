@@ -228,3 +228,26 @@ Built-in ImageGen prompt used for the artwork.
 ## 2026-12-03 18:22 UTC
 
 - Confirmed that the development FastAPI server binds to 192.168.1.196:8000. The docs returned HTTP 200 through that address, while both localhost and 127.0.0.1 refused the connection. The Android connection check uses the LAN address and requests /health. No server change was needed for the diagnosis.
+
+## 2026-12-03 18:31 UTC
+
+- Prepared Render dashboard settings for the development FastAPI service using the GitHub develop branch, finbuddy_api root directory, Python runtime, and /health health check. Supplied the three application environment variable names for the maintainer to enter in Render. The build command installs directly from pyproject.toml with pip and preserves the lockfile-free setup.
+- Installed the API into a clean temporary Python 3.14 environment and started Uvicorn with Render's host and port arguments using sample configuration. Verified HTTP 200 for /health and /docs and HTTP 401 for /auth/me without a token. The five API tests passed. Live verification is pending the Render service URL. [Render FastAPI deployment](https://render.com/docs/deploy-fastapi)
+
+## 2026-12-03 18:33 UTC
+
+- Verified the deployed Render development service. The public /health, /health/db, and /docs endpoints returned HTTP 200. /auth/me returned HTTP 401 without a bearer token, and the root returned HTTP 404 as expected. This verifies the deployed service and its configured Neon connection. [Render API](https://codex-hackathon-hl4f.onrender.com/docs)
+
+## 2026-12-03 18:45 UTC
+
+- Added a development Render deploy job after the successful main-branch Android alpha build. The job checks out the same commit, runs FastAPI tests, and queues that SHA via the optional RENDER_DEV_DEPLOY_HOOK_URL GitHub secret. Verified workflow YAML and simulated the missing secret, pinned request, and HTTP failure. All five API tests passed. No live deploy was triggered. [Render deploy hooks](https://render.com/docs/deploy-hooks)
+- Verified the custom development hostname's TLS certificate includes the exact name and that /health, /health/db, and /docs return HTTP 200 over HTTPS. Explained the Cloudflare wildcard coverage warning and Render's Save and deploy option for rotated environment variables. No DNS or Render settings were changed. [Cloudflare Universal SSL coverage](https://developers.cloudflare.com/ssl/edge-certificates/universal-ssl/limitations/)
+
+## 2026-12-03 19:15 UTC
+
+- Reverted the Render deploy-hook job from the alpha workflow. Updated the shared release job to accept alpha only from develop and production only from main, and updated the repository overview. Both build paths still create draft releases.
+- Parsed the workflow YAML and tested seven branch/profile combinations. Git whitespace checks passed. No release workflow or Render deploy ran. The development service can use Render's native CI gate on develop. [Render CI integration](https://render.com/docs/deploys#integrating-with-ci)
+
+## 2026-12-03 19:44 UTC
+
+- Restarted the local FastAPI process on 192.168.1.196:8000 after the maintainer rotated the Neon password and updated the ignored environment file. Confirmed HTTP 200 and an OK response from /health and /health/db with the new process.

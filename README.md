@@ -32,7 +32,7 @@ Add expense and Profile are placeholders in the alpha.
 | [`finbuddy/src/finance/`](finbuddy/src/finance/) | SQLite schema, expense queries, and budget calculations |
 | [`finbuddy_pfw/`](finbuddy_pfw/) | Static website with Home, Terms, and Privacy pages |
 | [`.github/workflows/`](.github/workflows/) | Website deployment and Android release workflows |
-| [`changelog.md`](changelog.md) | Android alpha release notes and testing guidance |
+| [`changelog.md`](changelog.md) | Android release notes and testing guidance |
 
 ## Architecture
 
@@ -46,7 +46,7 @@ The public site is a separate static project. It hosts the product overview and 
 
 - The [website workflow](.github/workflows/deploy-finbuddy-pfw.yml) deploys the static site from `main` to GitHub Pages.
 - The manual [Android alpha workflow](.github/workflows/draft-android-alpha.yml) uses Expo Build to produce a signed APK from `main` and attaches it to a draft GitHub prerelease. The release body comes from [the changelog](changelog.md).
-- The manual [Android production workflow](.github/workflows/draft-android-production.yml) builds a signed APK from `main` and attaches it to a draft stable release with generated notes.
+- The manual [Android production workflow](.github/workflows/draft-android-production.yml) builds a signed APK from `main` and attaches it to a draft stable release. It uses the same [changelog](changelog.md) for the release body.
 
 ## Roadmap
 

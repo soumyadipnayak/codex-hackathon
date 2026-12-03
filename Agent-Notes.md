@@ -172,3 +172,8 @@ Built-in ImageGen prompt used for the artwork.
 
 - Added a manual Android production workflow for unused stable tags on `main`. It uses the EAS production environment with the existing GitHub Actions configuration. Alpha and production share APK build and verification steps. The final step creates a draft GitHub release with generated notes for production or the existing changelog for alpha.
 - Passed lint, TypeScript, and Git whitespace checks. Validated workflow YAML and Bash syntax, simulated both release paths, and confirmed that invalid or duplicate tags and build, download, or APK failures prevent draft creation. No cloud build or release was run.
+
+## 2026-12-03 15:47 UTC
+
+- Changed the shared Android workflow to use `changelog.md` as the body for both alpha and production drafts. Updated the changelog wording for both release types and documented the shared source in the README.
+- Passed Git whitespace checks and simulated both draft commands to verify that they read the changelog and apply the prerelease flag only to alpha. No cloud build or release was run.

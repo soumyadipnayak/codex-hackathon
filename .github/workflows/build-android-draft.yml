@@ -128,12 +128,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
-          release_notes=(--generate-notes)
+          release_flags=()
           if [[ "$BUILD_PROFILE" == alpha ]]; then
-            release_notes=(--notes-file changelog.md --prerelease --latest=false)
+            release_flags=(--prerelease --latest=false)
           fi
           gh release create "$RELEASE_TAG" "$RUNNER_TEMP/finbuddy-${RELEASE_TAG}.apk" \
             --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \
             --title "FinBuddy Android $RELEASE_TAG" \
-            --draft "${release_notes[@]}"
+            --notes-file changelog.md \
+            --draft "${release_flags[@]}"

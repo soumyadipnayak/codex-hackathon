@@ -5,7 +5,7 @@ Planned on 2026-12-03. Work will proceed step by step as requested.
 ## 1. Public website
 
 - [x] Build a simple public site in `finbuddy_pfw/` with HTML, CSS, and JavaScript. Use Tailwind CSS from its CDN distribution and Font Awesome from Cloudflare's CDN.
-- [ ] Connect the Home page download to GitHub Releases once there is an Android APK. The button is disabled and marked Coming soon.
+- [x] Link the Home page download to the APK from the latest GitHub release.
 - [x] Add draft Terms and Privacy pages for review.
 - [x] Deploy to GitHub Pages from `main`. The site is live at [finbuddy.soumyadipnayak.in](https://finbuddy.soumyadipnayak.in/).
 
@@ -20,8 +20,9 @@ Planned on 2026-12-03. Work will proceed step by step as requested.
 
 ## 4. FastAPI and Neon setup
 
-- [ ] Provision a PostgreSQL instance on Neon and start the FastAPI service.
-- [ ] Connect FastAPI to Neon and establish the app's initial connection to FastAPI.
+- [x] Provision a PostgreSQL instance on Neon and start the FastAPI service.
+- [x] Connect FastAPI to the Neon development database using the runtime role.
+- [x] Establish the mobile app's initial connection to FastAPI.
 
 ## 5. Cloud schema and authorization
 

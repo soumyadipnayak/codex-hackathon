@@ -18,7 +18,9 @@ permissions:
 
 jobs:
   build-and-draft:
-    if: github.ref == 'refs/heads/main'
+    if: >-
+      (inputs.profile == 'alpha' && github.ref == 'refs/heads/develop') ||
+      (inputs.profile == 'production' && github.ref == 'refs/heads/main')
     runs-on: ubuntu-latest
     timeout-minutes: 120
     concurrency:

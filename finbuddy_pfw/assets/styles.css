@@ -165,32 +165,24 @@ h1, h2, p, figure { margin: 0; }
   font-size: clamp(1.0625rem, 2vw, 1.25rem);
 }
 
-.download-group {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: .75rem 1rem;
-  margin-top: 1.9rem;
-}
-
 .download-button {
   display: inline-flex;
   align-items: center;
   gap: .65rem;
   min-height: 3rem;
+  margin-top: 1.9rem;
   padding: .65rem 1rem;
   border: 1px solid var(--border);
   border-radius: .8rem;
   background: var(--soft-green);
   color: var(--accent);
   font-weight: 700;
-  cursor: not-allowed;
+  text-decoration: none;
 }
 
-#download-status {
-  color: var(--secondary);
-  font-size: .9375rem;
-  font-weight: 600;
+.download-button:hover {
+  background: var(--accent);
+  color: var(--surface);
 }
 
 .preview {

@@ -1,17 +1,20 @@
 # FinBuddy for Android
 
-This release includes Auth0 sign-in, the spending dashboard, and expense history. New accounts start with an empty expense history and no budget forecast.
+## Development API connection
+
+- The FinBuddy development API runs on Render over HTTPS, connects to Neon PostgreSQL, and validates Auth0 access tokens.
+- Alpha builds can check API reachability from **Settings → API connection**.
+- Android Settings now shows the installed app version at the bottom of the screen.
 
 ## What to test
 
-- Sign in and log out with Auth0. Check that the app restores your session after a restart.
-- On a fresh install, check that Home and Expenses show zero spending and an empty expense history. Home should show “No forecast yet.”
-- Open Settings and try the Terms, Privacy, and Help links.
+- On an alpha build configured with the development API URL, tap **Settings → API connection** and check that it shows **Connected**. If the connection fails, restore network access and tap the row again.
+- On a production build, open Settings and confirm that the **API connection** row is hidden.
+- Check that the version at the bottom of Settings matches the release tag without the leading `v`.
 
 ## Current limitations
 
-- Finance records are stored locally on the device.
-- Add expense and Profile are placeholders. Cloud sync, account deletion, and automatic budget forecasts are planned for later.
+Finance records are still stored locally on the device. Cloud sync is planned for a later release.
 
 ## Android installation
 

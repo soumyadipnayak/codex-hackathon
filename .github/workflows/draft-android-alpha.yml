@@ -1,4 +1,4 @@
-name: Draft FinBuddy Android alpha
+name: FinBuddy Android alpha workflow
 
 on:
   workflow_dispatch:

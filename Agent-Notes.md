@@ -251,3 +251,7 @@ Built-in ImageGen prompt used for the artwork.
 ## 2026-12-03 19:44 UTC
 
 - Restarted the local FastAPI process on 192.168.1.196:8000 after the maintainer rotated the Neon password and updated the ignored environment file. Confirmed HTTP 200 and an OK response from /health and /health/db with the new process.
+
+## 2026-12-03 19:51 UTC
+
+- Rewrote the Android changelog around the completed Goal 4. It covers the hosted development API, the alpha connection check, the Android Settings version, local-only finance storage, and APK installation. Verified that both release workflows still use the shared changelog and that the testing notes match the build-specific UI. Git whitespace checks passed.

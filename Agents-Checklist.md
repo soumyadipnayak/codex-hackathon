@@ -1,13 +1,13 @@
 # FinBuddy MVP checklist
 
-Planned on 2026-12-03. All items are pending. Work will proceed step by step as requested.
+Planned on 2026-12-03. Work will proceed step by step as requested.
 
 ## 1. Public website
 
-- [ ] Build a simple public site with HTML, CSS, and JavaScript. Use Tailwind CSS from its CDN distribution and Font Awesome from Cloudflare's CDN.
-- [ ] Add a home page with an Android APK download from GitHub Releases.
-- [ ] Add Terms and Privacy pages.
-- [ ] Deploy the site to GitHub Pages with a GitHub Actions workflow.
+- [x] Build a simple public site in `finbuddy_pfw/` with HTML, CSS, and JavaScript. Use Tailwind CSS from its CDN distribution and Font Awesome from Cloudflare's CDN.
+- [ ] Connect the Home page download to GitHub Releases once there is an Android APK. The button is disabled and marked Coming soon.
+- [x] Add draft Terms and Privacy pages for review.
+- [ ] Deploy to GitHub Pages after repository setup. The GitHub Actions workflow is ready and deploys from `main` only.
 
 ## 2. Sign-in disclaimer
 

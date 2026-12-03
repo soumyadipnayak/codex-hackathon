@@ -167,3 +167,8 @@ Built-in ImageGen prompt used for the artwork.
 
 - Removed the eight sample expenses and the sample ₹35,000 forecast inserted by the first-sign-in account setup. New accounts have an empty ledger and no forecast. The SQLite schema and default categories are unchanged. Existing local records are preserved because older builds did not tag sample rows.
 - Updated the README and next alpha release notes to describe the empty state. Reproduced the old seed in an isolated SQLite database and verified that fresh and repeat sign-in stay empty, a month rollover leaves the forecast unset, and existing account records remain intact. Passed Expo lint, TypeScript, Android bundle export, and Git whitespace checks. A replacement APK has not been built.
+
+## 2026-12-03 15:44 UTC
+
+- Added a manual Android production workflow for unused stable tags on `main`. It uses the EAS production environment with the existing GitHub Actions configuration. Alpha and production share APK build and verification steps. The final step creates a draft GitHub release with generated notes for production or the existing changelog for alpha.
+- Passed lint, TypeScript, and Git whitespace checks. Validated workflow YAML and Bash syntax, simulated both release paths, and confirmed that invalid or duplicate tags and build, download, or APK failures prevent draft creation. No cloud build or release was run.

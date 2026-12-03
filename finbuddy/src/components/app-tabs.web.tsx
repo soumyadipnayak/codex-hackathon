@@ -17,7 +17,7 @@ import { ThemedText } from './themed-text';
 export default function AppTabs() {
   return (
     <Tabs>
-      <TabSlot style={{ height: '100%' }} />
+      <TabSlot />
       <TabList asChild>
         <CustomTabList>
           <TabTrigger name="home" href="/(app)" asChild>
@@ -67,8 +67,6 @@ export function CustomTabList(props: TabListProps) {
 
 const styles = StyleSheet.create({
   tabListContainer: {
-    position: 'absolute',
-    bottom: 0,
     width: '100%',
     padding: Spacing.three,
     justifyContent: 'center',

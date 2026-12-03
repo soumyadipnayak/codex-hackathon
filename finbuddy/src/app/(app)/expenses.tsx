@@ -1,50 +1,60 @@
-import { FlatList, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { ExpenseRow } from '@/components/expense-row';
-import { formatBudgetMonth, formatMoney, getBudgetSummary, getCurrentBudget } from '@/finance/expenses';
+import { ExpenseTabScreen, expenseTabContent } from '@/components/expense-tab-screen';
+import { formatBudgetMonth, formatMoney } from '@/finance/expenses';
 import { useFinance } from '@/finance/finance-provider';
+import { useExpenseHistory } from '@/finance/use-expense-history';
 import { useBrandPalette } from '@/hooks/use-brand-palette';
-import { useLocalClock } from '@/hooks/use-local-clock';
 
 export default function ExpensesScreen() {
   const colors = useBrandPalette();
-  const now = useLocalClock();
-  const { user, expenses } = useFinance();
-  const budget = getCurrentBudget(now, user);
-  const { spentMinor } = getBudgetSummary(budget, expenses);
+  const { user, budget, summary } = useFinance();
+  const { expenses, status, hasMore, loadNext } = useExpenseHistory(user.id);
 
   return (
-    <SafeAreaView edges={['top', 'left', 'right']} style={[styles.screen, { backgroundColor: colors.background }]}>
+    <ExpenseTabScreen>
       <FlatList
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[expenseTabContent, styles.content]}
         data={expenses}
         keyExtractor={(expense) => expense.id}
         renderItem={({ item }) => <ExpenseRow expense={item} />}
+        onEndReached={status === 'ready' && hasMore ? loadNext : undefined}
+        onEndReachedThreshold={0.4}
         ListHeaderComponent={
           <View style={styles.header}>
             <Text accessibilityRole="header" style={[styles.title, { color: colors.ink }]}>Expenses</Text>
             <View style={[styles.total, { backgroundColor: colors.softGreen }]}>
               <Text style={[styles.period, { color: colors.secondary }]}>{formatBudgetMonth(budget.month)}</Text>
-              <Text style={[styles.amount, { color: colors.ink }]}>{formatMoney(spentMinor)} spent</Text>
+              <Text style={[styles.amount, { color: colors.ink }]}>{formatMoney(summary.spentMinor)} spent</Text>
             </View>
           </View>
         }
-        ListEmptyComponent={<Text style={{ color: colors.secondary }}>No expenses yet.</Text>}
+        ListEmptyComponent={status === 'ready' ? <Text style={{ color: colors.secondary }}>No expenses yet.</Text> : undefined}
+        ListFooterComponent={
+          status === 'loading' ? (
+            <ActivityIndicator accessibilityLabel="Loading expenses" color={colors.accent} style={styles.footer} />
+          ) : status === 'error' ? (
+            <View style={styles.footer}>
+              <Text accessibilityRole="alert" style={{ color: colors.error }}>Couldn’t load expenses.</Text>
+              <Pressable accessibilityRole="button" onPress={loadNext} style={styles.retry}>
+                <Text style={{ color: colors.accent }}>Try again</Text>
+              </Pressable>
+            </View>
+          ) : undefined
+        }
       />
-    </SafeAreaView>
+    </ExpenseTabScreen>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1 },
-  content: {
-    width: '100%', maxWidth: 620, alignSelf: 'center',
-    paddingHorizontal: 20, paddingTop: 14, paddingBottom: 20, gap: 8,
-  },
+  content: { gap: 8 },
   header: { gap: 14, marginBottom: 8 },
   title: { fontSize: 34, fontWeight: '800', letterSpacing: -1 },
   total: { padding: 16, borderRadius: 18, gap: 2 },
   period: { fontSize: 13, fontWeight: '600' },
   amount: { fontSize: 22, fontWeight: '800' },
+  footer: { paddingVertical: 12, alignItems: 'center' },
+  retry: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 16 },
 });

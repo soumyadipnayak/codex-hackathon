@@ -1,10 +1,34 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
-import { categoryIds, expenseCategories, getCurrentBudget, type Expense, type ExpenseCategories, type ExpenseCategory, type ExpenseCategoryDetails } from './expenses';
+import {
+  categoryIds, expenseCategories, getBudgetSummary, getLocalMonth, getMonthBudget,
+  type CategorySpending, type Expense, type ExpenseCategories, type ExpenseCategory, type ExpenseCategoryDetails,
+} from './expenses';
 
 export type AccountProfile = { id: string; name: string | null; email: string | null; picture: string | null };
 type StoredAccount = AccountProfile & { budgetMonth: string; expectedMinor: number };
 type CategoryRow = ExpenseCategoryDetails & { id: ExpenseCategory };
+export type ExpenseCursor = Pick<Expense, 'occurredOn' | 'id'>;
+const expensePageSize = 40;
+
+function readExpenses(db: SQLiteDatabase, userId: string, limit: number, after?: ExpenseCursor) {
+  return db.getAllAsync<Expense>(`
+    SELECT CAST(id AS TEXT) AS id, title, category_id AS category,
+           amount_minor AS amountMinor, occurred_on AS occurredOn, currency
+    FROM expenses WHERE user_id = ?
+    ${after ? 'AND (occurred_on, expenses.id) < (?, CAST(? AS INTEGER))' : ''}
+    ORDER BY occurred_on DESC, expenses.id DESC
+    LIMIT ?
+  `, after ? [userId, after.occurredOn, after.id, limit] : [userId, limit]);
+}
+
+export async function readExpensePage(db: SQLiteDatabase, userId: string, after?: ExpenseCursor) {
+  const rows = await readExpenses(db, userId, expensePageSize + 1, after);
+  const expenses = rows.slice(0, expensePageSize);
+  const last = expenses[expenses.length - 1];
+  const nextCursor = rows.length > expensePageSize && last ? { occurredOn: last.occurredOn, id: last.id } : null;
+  return { expenses, nextCursor };
+}
 
 export async function initializeFinanceDatabase(db: SQLiteDatabase) {
   await db.execAsync('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
@@ -50,8 +74,8 @@ export async function initializeFinanceDatabase(db: SQLiteDatabase) {
   });
 }
 
-export async function readFinanceAccount(db: SQLiteDatabase, account: AccountProfile, now = new Date()) {
-  const budgetMonth = getCurrentBudget(now).month;
+export async function readFinanceAccount(db: SQLiteDatabase, account: AccountProfile, now = new Date(), month = getLocalMonth(now)) {
+  const budgetMonth = getLocalMonth(now);
   const today = `${budgetMonth}-${String(now.getDate()).padStart(2, '0')}`;
   await db.withTransactionAsync(async () => {
     const inserted = await db.runAsync(`
@@ -83,24 +107,30 @@ export async function readFinanceAccount(db: SQLiteDatabase, account: AccountPro
     `, account.id, today, today);
   });
 
-  const [user, categories, expenses] = await Promise.all([
+  const [user, categories, recentExpenses] = await Promise.all([
     db.getFirstAsync<StoredAccount>(`
       SELECT id, name, email, picture, budget_month AS budgetMonth, expected_minor AS expectedMinor
       FROM users WHERE id = ?
     `, account.id),
     db.getAllAsync<CategoryRow>('SELECT id, label, icon, color, ink FROM categories'),
-    db.getAllAsync<Expense>(`
-      SELECT CAST(id AS TEXT) AS id, title, category_id AS category,
-             amount_minor AS amountMinor, occurred_on AS occurredOn, currency
-      FROM expenses WHERE user_id = ? ORDER BY occurred_on DESC, expenses.id DESC
-    `, account.id),
+    readExpenses(db, account.id, 4),
   ]);
   if (!user) throw new Error('Finance account was not found');
   const [food, bills, rent, misc] = categoryIds.map((id) => categories.find((category) => category.id === id));
   if (!food || !bills || !rent || !misc) throw new Error('Finance categories are incomplete');
+  const budget = getMonthBudget(month, user);
+  const monthStart = `${month}-01`;
+  const spending = await db.getAllAsync<CategorySpending>(`
+    SELECT category_id AS id, SUM(amount_minor) AS amountMinor
+    FROM expenses
+    WHERE user_id = ? AND occurred_on >= ? AND occurred_on < date(?, '+1 month') AND currency = ?
+    GROUP BY category_id
+  `, account.id, monthStart, monthStart, budget.currency);
   return {
     user,
-    expenses,
+    recentExpenses,
+    budget,
+    summary: getBudgetSummary(budget, spending),
     categories: { food, bills, rent, misc } satisfies ExpenseCategories,
   };
 }
@@ -126,9 +156,14 @@ function openFinanceDatabase() {
   return database;
 }
 
-export function loadFinanceAccount(account: AccountProfile) {
+export function loadFinanceAccount(account: AccountProfile, month: string) {
   // Use one connection for startup transactions so foreign-key enforcement remains enabled.
-  const request = accountWork.then(async () => readFinanceAccount(await openFinanceDatabase(), account));
+  const now = new Date();
+  const request = accountWork.then(async () => readFinanceAccount(await openFinanceDatabase(), account, now, month));
   accountWork = request.then(() => undefined, () => undefined);
   return request;
+}
+
+export async function loadExpensePage(userId: string, after?: ExpenseCursor) {
+  return readExpensePage(await openFinanceDatabase(), userId, after);
 }

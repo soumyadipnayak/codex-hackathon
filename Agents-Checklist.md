@@ -15,8 +15,8 @@ Planned on 2026-12-03. Work will proceed step by step as requested.
 
 ## 3. Settings
 
-- [ ] Replace the Home header's sign-out control with a Settings button that opens a new screen.
-- [ ] Include Profile, Terms, Privacy, Help, and a red Log out action. Link Terms and Privacy to the public site and implement the Profile screen in step 7.
+- [x] Replace the Home header's sign-out control with a Settings button that opens a new screen.
+- [x] Include Profile, Terms, Privacy, Help, and a red Log out action. Terms and Privacy open the public site, Help opens a support email draft, and Profile is marked Coming soon until step 7.
 
 ## 4. FastAPI and Neon setup
 

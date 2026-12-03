@@ -118,3 +118,31 @@ Built-in ImageGen prompt used for the artwork.
 
 - Changed the sign-in greeting to “Welcome to FinBuddy” and centered it in a larger, heavier type style. Replaced the coin wordmark and large decorative artwork in the shared authentication layout with a small, centered copy of the existing FinBuddy wallet logo.
 - Passed Expo lint, TypeScript, and Git whitespace checks. Visually verified the centered logo and heading in dark mode on the Samsung SM-A505F and confirmed that the sign-in button and both legal links remained visible. Left the updated screen open on the device.
+
+## 2026-12-03 13:11 UTC
+
+- Replaced Home’s sign-out shortcut with a Settings gear. Added Settings to the signed-in Expo Router stack so the Home and Expenses tabs retain their existing routes. Settings includes a disabled Profile row for Goal 7, Terms and Privacy links using the existing website URLs, Help through the published support email, and a red Log out action backed by the existing Auth0 hook.
+- Passed Expo lint, TypeScript, and Git whitespace checks. On the Samsung SM-A505F, opened Settings from Home, verified Back and disabled Profile, opened both legal pages in Chrome, and confirmed Help handed off to Android’s email app chooser. Verified that Log out returned to sign-in and a signed-out Settings deep link could not open the screen. The phone was left signed out after the smoke test.
+
+## 2026-12-03 13:15 UTC
+
+- Reproduced the Home alignment issue on the Samsung. Expo Router’s link wrapper dropped the function-based Pressable styling for the Settings gear and the legal rows. Routed the gear through Expo Router directly and used native external URL handling for the Settings rows. Both Home controls now use the same 44 dp square shell and centered icons.
+- Reworked Settings to use the Expenses title typography, the app’s existing card and icon spacing, one grouped list with inset separators, and a distinct red Log out action. Added an in-screen Back button that returns to Home when Settings has no prior route.
+- Passed Expo lint, TypeScript, and Git whitespace checks. Visually checked the dark Settings layout on the Samsung and confirmed both Home controls have matching vertical bounds. Verified Back, Terms, Privacy, and Help again, and left the phone signed in on Settings.
+
+## 2026-12-03 13:20 UTC
+
+- Moved Add expense from the Home header to a 56 dp floating button in the lower-right corner. Anchored it to the Home viewport above the tab bar and reserved enough scroll space for the final expense to clear the button. The button is disabled until Goal 8 adds expense entry.
+- Used the native Android tab inset and explicit iOS Home inset handling. Put the web tab bar in the layout flow so it reserves its own space below the screen.
+- Passed Expo lint, TypeScript, and Git whitespace checks. On the Samsung SM-A505F, verified the button sits above the tab bar, stays fixed while Home scrolls, does nothing when tapped, and is absent from Expenses. Verified the final expense labels scroll above it and that both tabs remain usable. Left Home open. iOS and web layouts were typechecked.
+
+## 2026-12-03 13:22 UTC
+
+- Shared the floating Add expense button, tab insets, and scroll clearance across Home and Expenses. Both tabs show the same disabled button at the lower right until Goal 8 adds expense entry.
+- Passed Expo lint, TypeScript, and Git whitespace checks. Verified identical button bounds on both tabs on the Samsung SM-A505F, and confirmed the Expenses list scrolls clear of the fixed button. Left Expenses open on the phone.
+
+## 2026-12-03 13:28 UTC
+
+- Added account-scoped, newest-first SQLite pagination. Expenses loads its first 40 rows on focus and requests older rows near the end of its virtualized list. An extra row detects the end, and the date and integer ID cursor uses the existing index. A failed request preserves the loaded rows and can be retried.
+- Limited Home to four recent rows and moved per-category monthly totals into SQLite. Both tabs use the same totals, including records the user has yet to scroll to. Existing databases use the same schema.
+- Passed Expo lint, TypeScript, and Git whitespace checks. Exercised the production queries against 12,081 synthetic rows in an isolated SQLite database, including same-date order, index use, 64-bit IDs, empty and exact page sizes, a new record inserted between pages, account isolation, full monthly totals, and month rollover. On the Samsung SM-A505F, verified matching totals across Home and Expenses and reached the oldest sample expense. The phone's eight-row ledger fits on one page.

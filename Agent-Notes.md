@@ -89,3 +89,14 @@ Built-in ImageGen prompt used for the artwork.
 
 - Reviewed the restored Expo reset script. All assets it listed had already been removed, and its full reset would replace FinBuddy's source with blank screens. Deleted the script and its npm command, plus four unreferenced starter components.
 - Verified that the FinBuddy routes, SQLite code, and three icon assets remain in place. No references to the removed boilerplate remain. Lint, TypeScript, and Android Metro bundling passed.
+
+## 2026-12-03 05:57 UTC
+
+- Investigated GitHub PR #1 from develop to main. GitHub reported a clean merge blocked by branch policy, verified the PR commit signature, and confirmed that Restrict updates is active on main and the CLI account is eligible to bypass it.
+- Identified Restrict updates as the likely blocker for a standard merge. The ruleset and PR were left unchanged.
+
+## 2026-12-03 08:56 UTC
+
+- Captured the requested MVP rollout in `Agents-Checklist.md`, including the public site, Android changes, cloud data and Auth0, onboarding, data deletion, expense entry, three ML models, and production deployment.
+- Corrected the duplicate numbering and kept the work in the requested order. Used the existing Home sign-out control as the entry point to replace with Settings and carried over the contributor guide's stored monthly forecast behavior.
+- Reviewed the checklist against the supplied plan and checked the documentation diff for whitespace errors. No implementation or deployment started. App checks were outside this documentation-only task. All MVP items are pending.

@@ -255,3 +255,15 @@ Built-in ImageGen prompt used for the artwork.
 ## 2026-12-03 19:51 UTC
 
 - Rewrote the Android changelog around the completed Goal 4. It covers the hosted development API, the alpha connection check, the Android Settings version, local-only finance storage, and APK installation. Verified that both release workflows still use the shared changelog and that the testing notes match the build-specific UI. Git whitespace checks passed.
+
+## 2026-12-03 19:57 UTC
+
+- Added an alpha-only preflight for EXPO_PUBLIC_API_URL in the Expo preview environment. It requires an HTTPS API base URL before requesting the EAS build. Production skips this check. Validated workflow YAML and Bash syntax and simulated valid, missing, malformed, HTTP, and production cases. No EAS build was triggered. [Expo environment variables](https://docs.expo.dev/eas/environment-variables/usage/)
+
+## 2026-12-03 19:59 UTC
+
+- Replaced the separate Expo preview API URL check with the existing workflow configuration block. Alpha now reads the GitHub Actions variable EXPO_PUBLIC_API_URL, validates it, and passes it through profile.env alongside the other build settings. Verified normalized alpha URL injection, missing and invalid alpha URL failures, and production without the variable. Workflow YAML, Bash syntax, and Git whitespace checks passed. No EAS build was triggered.
+
+## 2026-12-03 20:03 UTC
+
+- Simplified API URL handling in the shared Android build workflow. Both profiles now require EXPO_PUBLIC_API_URL and pass it through profile.env. The job selects the GitHub Environment named for the branch, so develop and main can supply different values. Removed the separate alpha-only validation. Verified YAML, Bash syntax, profile injection, and missing or blank value failures for both profiles. No EAS build was triggered. [GitHub Actions variables](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-variables)

@@ -45,6 +45,7 @@ Planned on 2026-12-03. Work will proceed step by step as requested.
 - [x] Add a disabled receipt upload field above the manual form. Invoice and bank statement scanning is deferred until after the MVP.
 - [x] Add a manual expense form with category, description, amount, and a date picker. Save through FastAPI and refresh Home and Expenses from SQLite.
 - [x] Edit and delete regular expenses from Home and Expenses. Sync cloud modification timestamps into SQLite and exclude deleted expenses from the ledger and totals.
+- [x] Save expense changes to SQLite immediately and retry queued cloud mutations while signed in. Keep each expense's changes in order and reuse its cloud ID across retries.
 - [x] Use 70% of the user's saved monthly income as the expected expenses until a monthly model forecast is available.
 
 ## 8. Profile and data deletion

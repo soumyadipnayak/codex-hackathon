@@ -8,13 +8,12 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { FinanceApiError } from '@/api/finance';
 import { createExpenseId, loadStoredExpense } from '@/finance/database';
 import {
   categoryIds, expenseAmountInput, expenseCategories, formatExpenseDate, getLocalDate, parseMoneyInput,
   type Expense, type ExpenseCategory, type StoredExpense,
 } from '@/finance/expenses';
-import { financeErrorMessage, useFinanceActions } from '@/finance/finance-session';
+import { useFinanceActions } from '@/finance/finance-session';
 import { useBrandPalette } from '@/hooks/use-brand-palette';
 
 export function AddExpenseScreen() {
@@ -105,12 +104,8 @@ function ExpenseForm({ original }: { original?: StoredExpense }) {
       else await submitExpense(expense);
       allowClose();
       close();
-    } catch (cause) {
-      if (original && cause instanceof FinanceApiError && [404, 409].includes(cause.status)) {
-        setError('This expense changed elsewhere. Log out and sign in again to refresh your expenses.');
-      } else {
-        setError(financeErrorMessage(cause, 'Couldn’t confirm the save. Try again to finish saving this expense.'));
-      }
+    } catch {
+      setError('Couldn’t save this expense on your device. Try again.');
     } finally {
       saving.current = false;
       setOperation(undefined);
@@ -126,8 +121,8 @@ function ExpenseForm({ original }: { original?: StoredExpense }) {
       await removeExpense(original);
       allowClose();
       close();
-    } catch (cause) {
-      setError(financeErrorMessage(cause, 'Couldn’t confirm deletion. Try deleting this expense again.'));
+    } catch {
+      setError('Couldn’t delete this expense on your device. Try again.');
     } finally {
       saving.current = false;
       setOperation(undefined);

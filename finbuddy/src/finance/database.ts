@@ -46,8 +46,8 @@ export async function initializeFinanceDatabase(db: SQLiteDatabase) {
   await db.execAsync('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
   await db.withTransactionAsync(async () => {
     const version = await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version');
-    if (version?.user_version === 3) return;
-    if (version?.user_version !== 0 && version?.user_version !== 1 && version?.user_version !== 2) {
+    if (version?.user_version === 4) return;
+    if (version == null || ![0, 1, 2, 3].includes(version.user_version)) {
       throw new Error('Unsupported finance database version');
     }
     if (version.user_version === 0) await initializeVersionOne(db);
@@ -62,10 +62,20 @@ export async function initializeFinanceDatabase(db: SQLiteDatabase) {
       ALTER TABLE expenses ADD COLUMN cloud_id TEXT;
       CREATE UNIQUE INDEX expenses_cloud_id ON expenses(user_id, cloud_id) WHERE cloud_id IS NOT NULL;
     `);
-    await db.execAsync(`
+    if (version.user_version < 3) await db.execAsync(`
       ALTER TABLE expenses ADD COLUMN updated_at TEXT;
       ALTER TABLE expenses ADD COLUMN deleted_at TEXT;
-      PRAGMA user_version = 3;
+    `);
+    await db.execAsync(`
+      CREATE TABLE expense_outbox (
+        id INTEGER PRIMARY KEY,
+        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        cloud_id TEXT NOT NULL,
+        payload TEXT NOT NULL,
+        retry_at INTEGER NOT NULL DEFAULT 0
+      );
+      CREATE INDEX expense_outbox_owner ON expense_outbox(user_id, cloud_id, id);
+      PRAGMA user_version = 4;
     `);
   });
 }
@@ -204,12 +214,16 @@ export async function writeCloudFinanceSnapshot(
     `, snapshot.onboardingComplete, snapshot.monthlyIncomeMinor, snapshot.currency, snapshot.timeZone,
     snapshot.userCategory, JSON.stringify(snapshot.monthlySpending), account.id);
     // Older device-only expenses have no cloud ID and survive a successful sync.
-    await db.runAsync('DELETE FROM expenses WHERE user_id = ? AND cloud_id IS NOT NULL', account.id);
+    await db.runAsync(`
+      DELETE FROM expenses WHERE user_id = ? AND cloud_id IS NOT NULL
+      AND cloud_id NOT IN (SELECT cloud_id FROM expense_outbox WHERE user_id = ?)
+    `, account.id, account.id);
     if (snapshot.expenses.length > 0) {
       const statement = await db.prepareAsync(`
         INSERT INTO expenses (
           user_id, cloud_id, title, category_id, amount_minor, occurred_on, currency, updated_at, deleted_at
         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(user_id, cloud_id) WHERE cloud_id IS NOT NULL DO NOTHING
       `);
       try {
         for (const expense of snapshot.expenses) {
@@ -249,10 +263,8 @@ export function createExpenseId() {
   });
 }
 
-export function saveCloudExpense(userId: string, expense: CloudExpense, signal: AbortSignal) {
-  return runAccountWork(async (db) => {
-    if (signal.aborted) throw new Error('Expense save was cancelled');
-    await db.runAsync(`
+async function upsertCloudExpense(db: SQLiteDatabase, userId: string, expense: CloudExpense) {
+  await db.runAsync(`
       INSERT INTO expenses (
         user_id, cloud_id, title, category_id, amount_minor, occurred_on, currency, updated_at, deleted_at
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -260,9 +272,65 @@ export function saveCloudExpense(userId: string, expense: CloudExpense, signal: 
         title = excluded.title, category_id = excluded.category_id, amount_minor = excluded.amount_minor,
         occurred_on = excluded.occurred_on, currency = excluded.currency,
         updated_at = excluded.updated_at, deleted_at = excluded.deleted_at
-    `, userId, expense.id, expense.title, expense.category, expense.amountMinor, expense.occurredOn,
-    expense.currency, expense.updatedAt, expense.deletedAt);
+  `, userId, expense.id, expense.title, expense.category, expense.amountMinor, expense.occurredOn,
+  expense.currency, expense.updatedAt, expense.deletedAt);
+}
+
+export type ExpenseMutation = { kind: 'create' | 'edit' | 'delete'; expense: Expense };
+
+export function queueExpenseMutation(userId: string, mutation: ExpenseMutation, signal: AbortSignal) {
+  return runAccountWork((db) => db.withTransactionAsync(async () => {
+    if (signal.aborted) throw new Error('Expense save was cancelled');
+    const now = new Date().toISOString();
+    const { expense, kind } = mutation;
+    if (kind === 'create') {
+      await upsertCloudExpense(db, userId, { ...expense, updatedAt: now, deletedAt: null });
+    } else {
+      const result = await db.runAsync(`
+        UPDATE expenses SET title = ?, category_id = ?, amount_minor = ?, occurred_on = ?,
+          updated_at = ?, deleted_at = ?
+        WHERE user_id = ? AND cloud_id = ? AND deleted_at IS NULL
+      `, expense.title, expense.category, expense.amountMinor, expense.occurredOn,
+      now, kind === 'delete' ? now : null, userId, expense.id);
+      if (!result.changes) throw new Error('Expense was not found');
+    }
+    await db.runAsync('INSERT INTO expense_outbox (user_id, cloud_id, payload) VALUES (?, ?, ?)',
+      userId, expense.id, JSON.stringify(mutation));
+  }));
+}
+
+export function readExpenseMutation(userId: string) {
+  return runAccountWork(async (db) => {
+    const row = await db.getFirstAsync<{ id: number; payload: string }>(`
+      SELECT job.id, job.payload FROM expense_outbox job
+      WHERE job.user_id = ? AND job.retry_at <= ? AND NOT EXISTS (
+        SELECT 1 FROM expense_outbox earlier
+        WHERE earlier.user_id = job.user_id AND earlier.cloud_id = job.cloud_id AND earlier.id < job.id
+      ) ORDER BY job.id LIMIT 1
+    `, userId, Date.now());
+    return row && { id: row.id, mutation: JSON.parse(row.payload) as ExpenseMutation };
   });
+}
+
+export function deferExpenseMutation(userId: string, jobId: number) {
+  return runAccountWork((db) => db.runAsync('UPDATE expense_outbox SET retry_at = ? WHERE user_id = ? AND id = ?',
+    Date.now() + 60_000, userId, jobId));
+}
+
+export function confirmExpenseMutation(userId: string, jobId: number, expense: CloudExpense, signal: AbortSignal) {
+  return runAccountWork((db) => db.withTransactionAsync(async () => {
+    if (signal.aborted) return;
+    await db.runAsync('DELETE FROM expense_outbox WHERE user_id = ? AND id = ?', userId, jobId);
+    const pending = await db.getFirstAsync('SELECT 1 FROM expense_outbox WHERE user_id = ? AND cloud_id = ?',
+      userId, expense.id);
+    if (!pending) await upsertCloudExpense(db, userId, expense);
+  }));
+}
+
+export function loadOfflineCurrency(userId: string) {
+  return runAccountWork(async (db) => (await db.getFirstAsync<{ currency: string }>(
+    'SELECT currency FROM users WHERE id = ? AND onboarding_complete IS NOT NULL', userId,
+  ))?.currency);
 }
 
 export function updateDeviceExpense(userId: string, expense: Expense, signal: AbortSignal) {

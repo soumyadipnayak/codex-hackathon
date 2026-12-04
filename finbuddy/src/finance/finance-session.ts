@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
+import { AppState } from 'react-native';
 
 import {
   createFinanceExpense, deleteFinanceExpense, downloadFinanceSnapshot, FinanceApiError,
@@ -8,7 +9,8 @@ import { authApiAudience } from '@/auth/config';
 import { useAuth0 } from '@/auth/sdk';
 
 import {
-  deleteDeviceExpense, saveCloudExpense, saveCloudFinanceSnapshot, updateDeviceExpense, type AccountProfile,
+  confirmExpenseMutation, deferExpenseMutation, deleteDeviceExpense, loadOfflineCurrency,
+  queueExpenseMutation, readExpenseMutation, saveCloudFinanceSnapshot, updateDeviceExpense, type AccountProfile,
 } from './database';
 import type { Expense, StoredExpense } from './expenses';
 
@@ -39,6 +41,7 @@ export function useFinanceSession(account: AccountProfile) {
   const [attempt, setAttempt] = useState(0);
   const [expenseRevision, setExpenseRevision] = useState(0);
   const session = useRef<AbortController | null>(null);
+  const wakeSync = useRef<() => void>(() => {});
   const { id, name, email, picture } = account;
 
   useEffect(() => {
@@ -54,13 +57,68 @@ export function useFinanceSession(account: AccountProfile) {
         ? { status: 'ready', currency: snapshot.currency }
         : { status: 'onboarding' });
     }
-    void load().catch((error: unknown) => {
+    void load().catch(async (error: unknown) => {
+      const canUseCache = !(error instanceof FinanceApiError) || error.status >= 500;
+      const currency = canUseCache ? await loadOfflineCurrency(id).catch(() => undefined) : undefined;
+      if (!signal.aborted && currency) {
+        setState({ status: 'ready', currency });
+        return;
+      }
       if (!signal.aborted) setState({
         status: 'error', message: financeErrorMessage(error, 'FinBuddy couldn’t sync your account. Try again.'),
       });
     });
     return () => controller.abort();
   }, [id, name, email, picture, getCredentials, attempt]);
+
+  const ready = state.status === 'ready';
+  useEffect(() => {
+    if (!ready) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    let running = false;
+    async function drain() {
+      if (running || signal.aborted) return;
+      running = true;
+      try {
+        while (!signal.aborted) {
+          const job = await readExpenseMutation(id);
+          if (!job || signal.aborted) break;
+          const { kind, expense } = job.mutation;
+          try {
+            const token = await financeAccessToken(getCredentials);
+            const saved = kind === 'create'
+              ? await createFinanceExpense(expense, token, signal)
+              : kind === 'edit'
+                ? await updateFinanceExpense(expense.id, null, expense, token, signal)
+                : await deleteFinanceExpense(expense.id, token, signal);
+            await confirmExpenseMutation(id, job.id, saved, signal);
+          } catch {
+            if (!signal.aborted) await deferExpenseMutation(id, job.id);
+          }
+        }
+      } finally {
+        running = false;
+      }
+    }
+    const kick = () => {
+      if (AppState.currentState === 'active' || AppState.currentState === null) {
+        void drain().catch(() => {});
+      }
+    };
+    wakeSync.current = kick;
+    kick();
+    const timer = setInterval(kick, 15_000);
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') kick();
+    });
+    return () => {
+      controller.abort();
+      clearInterval(timer);
+      subscription.remove();
+      wakeSync.current = () => {};
+    };
+  }, [ready, id, getCredentials]);
 
   async function submitOnboarding(input: OnboardingInput) {
     const signal = session.current?.signal;
@@ -86,34 +144,34 @@ export function useFinanceSession(account: AccountProfile) {
 
   async function submitExpense(expense: Expense) {
     const signal = getExpenseSignal();
-    const token = await financeAccessToken(getCredentials);
-    const saved = await createFinanceExpense(expense, token, signal);
-    await saveCloudExpense(id, saved, signal);
+    await queueExpenseMutation(id, { kind: 'create', expense }, signal);
     refreshExpenses(signal);
+    wakeSync.current();
   }
 
   async function editExpense(original: StoredExpense, expense: Expense) {
     const signal = getExpenseSignal();
     if (original.cloudId) {
-      const token = await financeAccessToken(getCredentials);
-      const updated = await updateFinanceExpense(original.cloudId, original.updatedAt, expense, token, signal);
-      await saveCloudExpense(id, updated, signal);
+      await queueExpenseMutation(id, { kind: 'edit', expense: { ...expense, id: original.cloudId } }, signal);
     } else {
       await updateDeviceExpense(id, expense, signal);
     }
     refreshExpenses(signal);
+    wakeSync.current();
   }
 
   async function removeExpense(expense: StoredExpense) {
     const signal = getExpenseSignal();
     if (expense.cloudId) {
-      const token = await financeAccessToken(getCredentials);
-      const deleted = await deleteFinanceExpense(expense.cloudId, token, signal);
-      await saveCloudExpense(id, deleted, signal);
+      const { cloudId, title, category, amountMinor, occurredOn, currency } = expense;
+      await queueExpenseMutation(id, {
+        kind: 'delete', expense: { id: cloudId, title, category, amountMinor, occurredOn, currency },
+      }, signal);
     } else {
       await deleteDeviceExpense(id, expense.id, signal);
     }
     refreshExpenses(signal);
+    wakeSync.current();
   }
 
   function retry() {

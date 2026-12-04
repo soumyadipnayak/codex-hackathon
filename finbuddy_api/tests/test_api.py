@@ -13,6 +13,8 @@ from finbuddy_api.main import app
 ISSUER = "https://tenant.example.com/"
 AUDIENCE = "https://api.example.com"
 DATABASE_URL = "postgresql://finbuddy_api:test@localhost/finbuddy"
+HEALTH_DB_TOKEN = "test-operations-token"
+HEALTH_HEADERS = {"Authorization": f"Bearer {HEALTH_DB_TOKEN}"}
 
 
 class ApiTests(TestCase):
@@ -27,7 +29,10 @@ class ApiTests(TestCase):
         self.enterContext(
             patch.dict(
                 "os.environ",
-                {"AUTH0_ISSUER": ISSUER, "AUTH0_AUDIENCE": AUDIENCE, "DATABASE_URL": DATABASE_URL},
+                {
+                    "AUTH0_ISSUER": ISSUER, "AUTH0_AUDIENCE": AUDIENCE,
+                    "DATABASE_URL": DATABASE_URL, "HEALTH_DB_TOKEN": HEALTH_DB_TOKEN,
+                },
             )
         )
         self.client = self.enterContext(TestClient(app))
@@ -60,6 +65,8 @@ class ApiTests(TestCase):
                 self.token(iss="https://other.example.com/"),
                 self.token(exp=expired),
                 self.token(sub=" "),
+                self.token(gty="client-credentials"),
+                self.token(sub="finbuddy-service@clients"),
                 self.token(signer=self.other_signer),
                 "malformed",
             ):
@@ -73,12 +80,30 @@ class ApiTests(TestCase):
         with patch.object(app.state.jwks, "fetch_data", side_effect=jwt.PyJWKClientConnectionError):
             self.assertEqual(self.get_subject(self.token()).status_code, 503)
 
+    def test_database_health_requires_operations_token_before_connecting(self):
+        with patch("finbuddy_api.main.psycopg.connect") as connect:
+            for headers in ({}, {"Authorization": "Bearer wrong"}, {"Authorization": f"Bearer {self.token()}"}):
+                with self.subTest(headers_present=bool(headers)):
+                    response = self.client.get("/health/db", headers=headers)
+                    self.assertEqual(response.status_code, 401)
+                    self.assertEqual(response.headers["WWW-Authenticate"], "Bearer")
+            self.assertEqual(self.client.get("/health").json(), {"status": "ok"})
+            connect.assert_not_called()
+
+    def test_database_health_is_disabled_without_token(self):
+        with (
+            patch.object(app.state.settings, "health_db_token", None),
+            patch("finbuddy_api.main.psycopg.connect") as connect,
+        ):
+            self.assertEqual(self.client.get("/health/db", headers=HEALTH_HEADERS).status_code, 404)
+            connect.assert_not_called()
+
     def test_database_success_and_wrong_target(self):
         with patch("finbuddy_api.main.psycopg.connect") as connect:
             connection = connect.return_value.__enter__.return_value
             fetchone = connection.execute.return_value.fetchone
             fetchone.return_value = ("finbuddy", "finbuddy_api")
-            self.assertEqual(self.client.get("/health/db").json(), {"status": "ok"})
+            self.assertEqual(self.client.get("/health/db", headers=HEALTH_HEADERS).json(), {"status": "ok"})
             connect.assert_called_once_with(DATABASE_URL, connect_timeout=10, autocommit=True)
             for result in (
                 ("neondb", "finbuddy_api"),
@@ -86,14 +111,14 @@ class ApiTests(TestCase):
             ):
                 with self.subTest(result=result):
                     fetchone.return_value = result
-                    self.assertEqual(self.client.get("/health/db").status_code, 503)
+                    self.assertEqual(self.client.get("/health/db", headers=HEALTH_HEADERS).status_code, 503)
 
     def test_database_failure_does_not_expose_connection_details(self):
         with patch(
             "finbuddy_api.main.psycopg.connect", side_effect=psycopg.OperationalError(DATABASE_URL)
         ):
             with self.assertLogs("finbuddy_api.main", level="WARNING") as logs:
-                response = self.client.get("/health/db")
+                response = self.client.get("/health/db", headers=HEALTH_HEADERS)
         self.assertEqual(response.status_code, 503)
         self.assertEqual(response.json(), {"detail": "Database is unavailable"})
         self.assertNotIn(DATABASE_URL, "\n".join(logs.output))

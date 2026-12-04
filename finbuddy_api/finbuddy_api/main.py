@@ -6,8 +6,9 @@ import jwt
 import psycopg
 from fastapi import Depends, FastAPI, HTTPException, Request
 
-from .auth import require_subject
+from .auth import require_database_health_token, require_subject
 from .config import Settings
+from .finance import router as finance_router
 
 logger = logging.getLogger(__name__)
 
@@ -23,6 +24,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="FinBuddy API", lifespan=lifespan)
+app.include_router(finance_router)
 
 
 @app.get("/health")
@@ -30,7 +32,7 @@ def health() -> dict[str, str]:
     return {"status": "ok"}
 
 
-@app.get("/health/db")
+@app.get("/health/db", dependencies=[Depends(require_database_health_token)])
 def database_health(request: Request) -> dict[str, str]:
     settings = request.app.state.settings
     try:

@@ -292,3 +292,92 @@ Built-in ImageGen prompt used for the artwork.
 
 - Named Android draft release assets alpha.apk for alpha and release.apk for production. The build step passes the verified APK path to the draft release step. The public download button now links directly to the stable release asset and no longer queries the GitHub API.
 - Parsed the workflow YAML, checked Bash syntax, simulated both APK uploads and a failed verification, and checked the site's static link. Expo lint, TypeScript, and Git whitespace checks passed. The live URL currently returns HTTP 404 because v1.0.0 carries finbuddy-v1.0.0.apk. No build or release ran. [GitHub release asset links](https://docs.github.com/en/repositories/releasing-projects-on-github/linking-to-releases)
+
+## 2026-12-03 21:30 UTC
+
+- Traced how the Android workflow derives FINBUDDY_RELEASE_VERSION from the release tag and how Expo applies it as the app version. Verified stable and alpha values and the fallback to Expo's base version. Expo lint, TypeScript, and Git whitespace checks passed.
+
+## 2026-12-03 21:32 UTC
+
+- Confirmed Expo resolves the fallback version 1.0.0 from app.json with FINBUDDY_RELEASE_VERSION unset. Expo lint, TypeScript, and Git whitespace checks passed. [Expo app config](https://docs.expo.dev/workflow/configuration/)
+
+
+## 2026-12-04 05:05 UTC
+
+- Investigated the Android alpha release 403 using read-only GitHub Actions, release, tag, ruleset, and workflow-file queries. The available failed alpha job built and verified its APK before failing at draft creation. Its selected commit 5a03090 has a different shared workflow file from the current default branch. The successful v1.0.2 production run targeted the current main tip. Both release callers request contents write, and GitHub lists only branch rulesets.
+- GitHub documents that creating a release targeting a commit with workflow-file changes relative to the default branch requires Workflows write, which the Actions token cannot receive. This is the likely cause of the supplied 403. The job metadata and supplied error were available, but the raw job log did not independently confirm the tag or message.
+- Confirmed that the current remote main and develop tips have identical workflow-file contents, and v1.0.0-alpha.2 has no remote tag or listed release. A fresh dispatch from current develop should clear the documented workflow-file check, including with the same unused tag. Changing the tag alone at the old SHA would leave the same permissions issue. No build, release, or settings change was made. [GitHub Create a release](https://docs.github.com/en/rest/releases/releases#create-a-release)
+
+## 2026-12-04 05:15 UTC
+
+- Reconstructed the failed alpha attempt from GitHub Actions job timestamps, main branch activity, and workflow-file hashes. At dispatch on December 3 at 20:36:30 UTC, all four workflow files matched between alpha target 5a03090 and main tip ca8c5e7. PR #7 at 20:58:52 UTC first changed the shared workflow by mapping production to the prod environment. PR #8 at 21:25:51 UTC updated the APK asset paths. The pinned alpha target differed from main when draft creation failed at 22:04:44 UTC.
+- The timing and file differences support GitHub's documented release authorization check as the cause of the supplied 403. No reproduction run or workflow change was made. [Alpha attempt](https://github.com/soumyadipnayak/codex-hackathon/actions/runs/47197747908/attempts/1) [PR #7](https://github.com/soumyadipnayak/codex-hackathon/pull/7) [PR #8](https://github.com/soumyadipnayak/codex-hackathon/pull/8) [GitHub Create a release](https://docs.github.com/en/rest/releases/releases#create-a-release)
+
+## 2026-12-04 05:25 UTC
+
+- Investigated skipped Android alpha run 47273478615 through read-only GitHub Actions metadata. It was dispatched on main at 1e41b84, and attempt 2 reused that ref. The alpha caller supplies profile alpha, while the shared job condition permits alpha only on refs/heads/develop and production only on refs/heads/main. GitHub reported the build job skipped with no steps started, so tag validation and APK build never ran.
+- The branch guard behaved as intended. A future alpha release can use a new dispatch with develop selected. No workflow was edited or triggered. [Skipped run](https://github.com/soumyadipnayak/codex-hackathon/actions/runs/47273478615) [GitHub job conditions](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-jobs-with-conditions)
+
+## 2026-12-04 05:36 UTC
+
+- Added a shared FinBuddy API retry before Goal 5. A failed attempt waits 30 seconds and runs once more with a fresh abort signal and the existing five-second timeout. The health check retries non-success HTTP responses, invalid payloads, network failures, and timeouts. Missing configuration fails immediately. A second failure is surfaced to the caller.
+- Settings stays busy and displays retry feedback during the wait. The same client can run without a UI callback for background callers. Settings is the only current FinBuddy API caller. No native background scheduling or release was added.
+- Passed Expo lint, TypeScript, Git whitespace checks, and nine simulated cases with controlled timers. Verified immediate success, HTTP 503, HTML or unexpected JSON, network failure, timeout and fresh signal, final failure after one retry, invalid configuration, and use without a UI callback. Did not test on a device or against an actual Render cold start. [Render cold starts](https://render.com/docs/free#spinning-down-on-idle)
+
+## 2026-12-04 05:39 UTC
+
+- Assessed the 30-second API retry against current health checks and planned sign-in sync, onboarding, finance writes, account deletion, background sync, and hosted inference. Marked it important in the root contributor guide as a conditional policy for transient failures on operations that can safely repeat. Recorded separate handling for auth and validation errors, session cancellation, server deduplication for writes, persistent background work, and endpoint-specific timeouts.
+- Reviewed the current call path and official HTTP, Expo, and Render documentation. Lint, TypeScript, and Git whitespace checks passed. This assessment changed agent guidance only. Ready-to-use authenticated and background retry behavior remains future implementation work.
+
+## 2026-12-04 05:44 UTC
+
+- Replaced the catch-all retry helper with one client invocation path that awaits /health before sending an endpoint request. A failed health check waits 30 seconds and retries once, with a five-second timeout per check. A second failure rejects before the endpoint callback runs. A successful check allows one call, and any endpoint failure passes through to its caller.
+- Routed the existing Settings diagnostic through the same health check logic. The Settings row still appears only in development and alpha. The client can use the configured HTTPS base URL in production, too. Updated the contributor guide for future FinBuddy API endpoints.
+- Passed Expo lint, TypeScript, Git whitespace checks, and ten simulated readiness and invocation cases, including both health checks failing and the endpoint itself failing. Settings remains the only existing API caller. No Android device or live Render cold-start test was run.
+
+## 2026-12-04 06:29 UTC
+
+- Changed requestApi to accept a slash-prefixed endpoint path and standard fetch options. The client owns both the health check and endpoint fetch. It checks health first, retries that check once after 30 seconds, and sends the endpoint request once when ready. It returns the raw fetch response for caller-specific handling. The Settings diagnostic still uses the shared health check alone. Updated the contributor guide for the new signature.
+- Passed Expo lint, TypeScript, Git whitespace checks, and nine simulated cases covering fetch options, successful and failed readiness, endpoint responses and errors, the diagnostic, and missing configuration. Live Render and Android device testing were not run. Goal 5 remains pending discussion.
+
+## 2026-12-04 06:31 UTC
+
+- Reviewed the SQLite schema, MVP Goals 5 through 9, the API health routes, and the existing Auth0 bearer-token dependency. Proposed cloud tables for accounts, shared categories, onboarding baselines, monthly category history, and individual expenses. Recommended account-scoped protected routes for sign-in sync, onboarding, expense CRUD, and account deletion, plus a public lightweight health probe and an operational database probe.
+- Proposed keeping onboarding aggregates separate from itemized expenses, deriving ownership from the validated access token, and keeping forecasts in their later goal. Account deletion needs recoverable coordination across PostgreSQL and Auth0 when enabled. The plan is for discussion. No schema, endpoint, or deployment changes were made. Git whitespace check passed. [PostgreSQL constraints](https://www.postgresql.org/docs/18/ddl-constraints.html) [Auth0 token validation](https://auth0.com/docs/secure/tokens/access-tokens/validate-access-tokens)
+
+## 2026-12-04 06:44 UTC
+
+- Recorded the maintainer's revised Goal 5 schema in the MVP checklist. The initial tables are users, categories, and expenses. Users carry the future classifier result and a nullable onboarding completion timestamp. Historical monthly totals use the reserved total_expense category. Bootstrap derives onboarded from the timestamp, and onboarding writes it with the submitted data in one transaction.
+- Identified an open input decision because the checklist still calls for six months of category-level history while the revised schema can store six overall monthly totals. Recommended keeping the reserved rows out of the itemized ledger and regular expense mutations. No schema or endpoint implementation started. Checked the documentation diff for whitespace issues.
+
+## 2026-12-04 06:46 UTC
+
+- Updated the Goal 5, 6, and 9 checklist to collect one approximate overall spending total per completed month for the previous six months, with at most two skipped months. Interpreted monthly_expense as the updated reserved category and six entries as one row for every month, with NULL for a skip and zero for confirmed zero spending. The API will require at least four supplied totals, and the classifier will treat skips as missing values.
+- This was a planning update only. No migrations, endpoints, or app changes were made. Verified the checklist wording and Git whitespace.
+
+## 2026-12-04 06:47 UTC
+
+- Recorded the onboarding classifier input rule in Goal 9. Fill each of up to two skipped months with the arithmetic mean of the supplied monthly totals when preparing model inputs. Include explicit zero totals in that mean and keep skipped months NULL in PostgreSQL. Updated planning documentation only and checked Git whitespace.
+
+## 2026-12-04 06:49 UTC
+
+- Confirmed the proposed cloud user row needs no Auth0 Management API or provisioning workflow. FastAPI can derive identity from issuer and subject of a validated FinBuddy access token. FinBuddy owns the onboarding and classifier fields. Display profile claims can continue to come from the mobile Auth0 session, with OIDC UserInfo available if the backend later needs them.
+- Distinguished local or cloud data removal from deleting the Auth0 identity. For full account deletion, the protected FinBuddy endpoint can derive the user ID from the token and call Auth0 from the backend using separate machine-to-machine credentials. Deletion needs recoverable state across services and a way to reject stale access tokens. Reviewed the existing verifier and official Auth0 documentation. No application code or Auth0 settings changed.
+
+## 2026-12-04 07:01 UTC
+
+- Implemented Goal 5 in the workspace. Added the initial three-table SQL migration, protected bootstrap, onboarding and expense CRUD, and account deletion with optional backend Auth0 Management API credentials. Onboarding saves six monthly_expense rows and its completion timestamp in one transaction, retains NULL for skips, and returns the original timestamp on a matching retry. Finance queries scope to the validated issuer and subject. Regular expense routes exclude reserved rows, and account deletion keeps an identity marker to block stale tokens from reprovisioning a deleted account.
+- Added the public Auth0 audience setting to the app and release workflow. With the audience configured, the development and alpha Settings diagnostic checks the signed-in user's access token against /auth/me. Documented the audience and migration setup. Goal 6 sync and the Goal 7 UI remain pending.
+- The maintainer applied the migration. Read-only verification through the configured Neon finbuddy_api role confirmed the finbuddy database, three tables, five categories, expense pagination and onboarding indexes, and runtime grants. No application writes or deployments were performed. The runtime role also passed eight API tests on a disposable local PostgreSQL instance with Auth0 deletion mocked. Stopped the temporary server. Expo lint, TypeScript, release workflow YAML and audience mapping, and Git whitespace checks passed.
+- Live verification remains pending a build with EXPO_PUBLIC_AUTH0_AUDIENCE and a fresh Android sign-in against the deployed API. Real Auth0 deletion was not attempted.
+
+## 2026-12-04 07:03 UTC
+
+- Protected GET /health/db with a dedicated server-side HEALTH_DB_TOKEN. It returns 404 when disabled and 401 for missing or mismatched bearer credentials when configured, before connecting to PostgreSQL. The public /health route continues to serve app and deployment readiness checks. Documented the optional secret in the environment example and README.
+- Seven API tests passed, including acceptance of the operations token, rejection of normal Auth0 tokens, no database connection on unauthorized requests, and the disabled probe. The three disposable PostgreSQL integration tests were skipped for this focused API-only change. Git whitespace check passed. No deployment or environment changes were made.
+
+## 2026-12-04 07:15 UTC
+
+- Completed Goal 5's Android verification on the Samsung SM-A505F against local FastAPI at 192.168.1.196:8000. Confirmed that the installed 1.0.2 release and local debug APK had different signing certificates. The maintainer uninstalled the release before the debug APK was installed. Metro served the current application with the FinBuddy Auth0 audience set in the test process.
+- The first sign-in failed before any FastAPI request. Auth0 rejected the native client when the token request included the API audience. After the maintainer granted the native app User-Delegated Access under the existing per-app policy, the no-session probe reached login_required and a fresh phone sign-in succeeded. FastAPI logged HTTP 200 for GET /health and authenticated GET /auth/me from the phone. Verified Settings displayed Connected and marked the checklist item complete. [Auth0 app access policies](https://auth0.com/docs/get-started/apis/api-access-policies-for-applications)
+- Expo lint, TypeScript, and Git whitespace checks passed. Left the local API and Metro running for the connected device. No Render deployment or Goal 6 changes were made.

@@ -26,15 +26,18 @@ Planned on 2026-12-03. Work will proceed step by step as requested.
 
 ## 5. Cloud schema and authorization
 
-- [ ] Create the PostgreSQL tables and migrations needed for users, onboarding, categories, and expenses.
-- [ ] Build the endpoints needed for onboarding, finance data sync, and account deletion.
-- [ ] Send the Auth0 access token from the app. Validate the token in FastAPI and scope data access to the authenticated user.
+- [x] Create three initial PostgreSQL tables and their migrations. Store account settings, `user_category`, and nullable `onboarding_complete` on `users`. Seed the reserved `monthly_expense` category and store one onboarding row per user and month in `expenses`. Use `NULL` for a skipped month's amount and keep these rows out of the itemized ledger.
+- [x] Build the endpoints needed for onboarding, finance data sync, and account deletion.
+- [x] Derive `onboarded` in `GET /v1/me/bootstrap` from whether `users.onboarding_complete` has a value. Set that timestamp in the same transaction that saves the onboarding data in `PUT /v1/me/onboarding`.
+- [x] Send the Auth0 access token from the app. Validate the token in FastAPI and scope data access to the authenticated user.
+- [x] Apply the migration on Neon and verify the three tables, category seed, indexes, and runtime grants.
+- [x] Verify an Android sign-in with the configured audience against the local development API.
 
 ## 6. First-time onboarding and sign-in sync
 
 - [ ] On every sign-in, fetch the user's data from PostgreSQL through FastAPI and load it into the user's local SQLite records before selecting the next screen.
-- [ ] Show onboarding between sign-in and Home when the local SQLite user record has `onboarded: false`. Collect income and the previous six months of expenses by category.
-- [ ] On completion, save the onboarding data and set `onboarded` to `true` in both local SQLite and cloud PostgreSQL. Route onboarded users to Home.
+- [ ] Show onboarding between sign-in and Home when the local SQLite user record has `onboarded: false`. Collect income and one approximate spending total for each of the previous six completed calendar months in the user's time zone. Allow at most two skipped months and validate the same minimum of four supplied totals on the server. Treat an explicit zero as a supplied total.
+- [ ] On completion, save the onboarding data and completion timestamp in cloud PostgreSQL, then mark the synced user as onboarded in local SQLite. Route onboarded users to Home.
 
 ## 7. Profile and data deletion
 
@@ -48,7 +51,7 @@ Planned on 2026-12-03. Work will proceed step by step as requested.
 
 ## 9. ML models
 
-- [ ] **Onboarding classifier.** Use total income and past monthly expenses by category to establish a baseline for the two ongoing models.
+- [ ] **Onboarding classifier.** Use income and six monthly spending totals to establish a baseline for the two ongoing models. When preparing the model input, fill each skipped month with the arithmetic mean of the supplied totals, including any explicit zero. Keep skipped amounts as `NULL` in PostgreSQL.
 - [ ] **Monthly prediction model (regression).** On the user's first sign-in in each new month in their time zone, estimate the month's budget from past data. Store the opening estimate and reuse it on subsequent launches that month.
 - [ ] **Expense classifier.** When the user adds expenses, classify them as okay (green), moderate (yellow), or too much (red). Use the expense amount, category, days remaining in the month, and expected spending remaining for the month.
 - [ ] Define behavior for sparse history and thresholds for the spending classifications before implementation.

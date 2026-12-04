@@ -2,11 +2,13 @@ import { FontAwesomeFreeSolid } from '@react-native-vector-icons/fontawesome-fre
 import { nativeApplicationVersion } from 'expo-application';
 import { openURL } from 'expo-linking';
 import { useRouter } from 'expo-router';
-import { useState, type ComponentProps } from 'react';
+import { useEffect, useRef, useState, type ComponentProps } from 'react';
 import { Alert, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { apiConnectionConfigured, checkApiConnection, showApiConnection } from '@/api/client';
+import { apiConnectionConfigured, checkApiConnection, requestApi, showApiConnection } from '@/api/client';
+import { authApiAudience } from '@/auth/config';
+import { useAuth0 } from '@/auth/sdk';
 import { useSignOut } from '@/auth/use-sign-out';
 import { SignOutButton } from '@/components/sign-out-button';
 import { legalLinks, supportEmail } from '@/constants/public-website';
@@ -23,7 +25,9 @@ async function openSettingsLink(url: string, errorTitle: string, errorMessage: s
 const apiStatus = {
   idle: 'Tap to check',
   checking: 'Checking connection…',
+  retrying: 'Waiting for the API. Retrying shortly…',
   connected: 'Connected',
+  unauthorized: 'Sign out and sign in again to check API access.',
   failed: 'Couldn’t reach the API. Tap to retry.',
 };
 
@@ -31,15 +35,47 @@ export function SettingsScreen() {
   const colors = useBrandPalette();
   const router = useRouter();
   const signOut = useSignOut();
+  const { getCredentials, user } = useAuth0();
   const [connection, setConnection] = useState<keyof typeof apiStatus>('idle');
+  const activeCheck = useRef<AbortController | null>(null);
+
+  useEffect(() => () => activeCheck.current?.abort(), [user?.sub]);
 
   async function checkConnection() {
+    activeCheck.current?.abort();
+    const controller = new AbortController();
+    activeCheck.current = controller;
     setConnection('checking');
+    function onRetry() {
+      if (!controller.signal.aborted) setConnection('retrying');
+    }
+
     try {
-      await checkApiConnection();
-      setConnection('connected');
+      if (authApiAudience) {
+        const credentials = await getCredentials();
+        if (controller.signal.aborted) return;
+        if (!credentials?.accessToken) {
+          setConnection('unauthorized');
+          return;
+        }
+        const response = await requestApi('/auth/me', {
+          headers: { Authorization: `Bearer ${credentials.accessToken}` },
+          signal: controller.signal,
+        }, onRetry);
+        if (controller.signal.aborted) return;
+        if (response.status === 401) {
+          setConnection('unauthorized');
+          return;
+        }
+        if (!response.ok || (await response.json()).sub !== user?.sub) {
+          throw new Error('FinBuddy API identity check failed');
+        }
+      } else {
+        await checkApiConnection(onRetry);
+      }
+      if (!controller.signal.aborted) setConnection('connected');
     } catch {
-      setConnection('failed');
+      if (!controller.signal.aborted) setConnection('failed');
     }
   }
 
@@ -79,7 +115,7 @@ export function SettingsScreen() {
               icon="server"
               description={apiConnectionConfigured ? apiStatus[connection] : 'API URL unavailable'}
               onPress={apiConnectionConfigured ? checkConnection : undefined}
-              busy={connection === 'checking'}
+              busy={connection === 'checking' || connection === 'retrying'}
               last
             />
           )}

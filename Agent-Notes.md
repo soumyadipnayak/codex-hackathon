@@ -532,3 +532,19 @@ Built-in ImageGen prompt used for the artwork.
 
 - Removed the explicit npm download cache and Gradle wrapper/dependency cache from the Android release workflow. Retained the existing `package-manager-cache: false` setting so setup-node does not enable its automatic package-manager cache.
 - The workflow YAML parsed successfully with `js-yaml`, and `git diff --check` passed.
+
+## 2026-12-04 15:57 UTC
+
+- Reviewed the work log, changelog, checklist, recent commits, and app, API, website, and CI entry points. Summarized current expense and income sync, onboarding, account deletion and re-registration, Android release changes, and the remaining ML work.
+- Verified with GitHub that v1.5.0 is the latest stable release and v1.6.0-alpha.2 is the latest prerelease. The alpha tag points to 6cc1964, before the income editor, its offline queue, Home refresh, and removal of CI caches.
+- Expo lint, TypeScript, and Git whitespace checks passed. No app or deployment changes were made. Android device and production API checks were outside this review.
+
+## 2026-12-04 16:43 UTC
+
+- Disabled Swagger UI, ReDoc, the OpenAPI schema, and the Swagger OAuth redirect by default. Local development can opt in through FINBUDDY_LOCAL_DOCS in the ignored API .env, which was enabled in this workspace. The Render runtime disables these routes even with the local flag set.
+- Tested default, disabled, local shell, local .env, and simulated Render settings. The docs returned HTTP 200 only with local opt-in, and /health still returned HTTP 200. Eight API tests passed, and five PostgreSQL integration tests required a disposable test database and were skipped. Git whitespace checks passed. No hosted deployment was run.
+
+## 2026-12-04 16:45 UTC
+
+- Set the Swagger UI and ReDoc URLs explicitly using the same local-only condition as the OpenAPI schema. Verified all three routes and the OAuth redirect return 404 in simulated Render and 200 with local opt-in. The health endpoint returned 200 in every case.
+- Eight API tests and Git whitespace checks passed. Five PostgreSQL tests were skipped because no disposable database was configured. The change was verified locally.

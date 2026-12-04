@@ -21,6 +21,7 @@ def delete_auth0_user(settings: Settings, subject: str) -> None:
                 "client_id": settings.auth0_management_client_id,
                 "client_secret": settings.auth0_management_client_secret.get_secret_value(),
                 "audience": f"{issuer}api/v2/",
+                "scope": "delete:users",
             }).encode(),
             headers={"Content-Type": "application/json"},
         )

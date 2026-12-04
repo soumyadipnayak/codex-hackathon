@@ -425,3 +425,40 @@ Built-in ImageGen prompt used for the artwork.
 - Made expense writes local-first. SQLite migration 4 adds an account-scoped outbox written in the same transaction as the ledger. The app tries cloud sync independently, defers failures for 60 seconds, and checks for due jobs every 15 seconds while active and on resume. Pending changes survive a restart and a cloud snapshot refresh. A previously onboarded account can fall back to its local cache when the API is unavailable.
 - Reused the API and PostgreSQL safeguards for repeat creates, unchanged edits, and tombstones. Each expense syncs in queue order. Queued edits currently apply in server arrival order across devices. Android retries resume when the app is active. No Neon migration was needed.
 - Passed Expo lint, TypeScript, targeted SQLite outbox checks, and all ten API tests against disposable PostgreSQL. Android device behavior was not exercised for this change.
+
+## 2026-12-04 10:37 UTC
+
+- Verified on the Samsung SM-A505F using local FastAPI and Neon develop. With Wi-Fi and mobile data off, a labeled ₹7 expense and its edit appeared immediately. The queue survived an offline cold launch. Reconnection drained both changes into a single PostgreSQL row with the same UUID as SQLite. Offline deletion hid the row immediately and later synced a tombstone with identical timestamps in both databases. The queue emptied, Wi-Fi was restored, and only the labeled test expense was written to Neon.
+- Changed startup to open Home from SQLite for a restored account with completed onboarding while refreshing the cloud snapshot in the background. Accounts without cached completion still wait for the API. Startup applies the snapshot before draining uploads and preserves the local IDs of retained rows so an open expense form can keep its reference.
+- Verified an offline cold launch of the updated build reached Home before the API retry could finish. Expo lint, TypeScript, and Git whitespace checks passed. The signed-in device was used for the cache path. First-time onboarding was not rerun on the phone.
+
+## 2026-12-04 10:42 UTC
+
+- Moved Goal 11 before Goal 8 as 7a to preserve the existing Goal 8 reference. The GitHub production environment points to a healthy API and the public v1.5.0 release contains the website's release.apk. Left the authenticated production PostgreSQL check open.
+- Added Settings → Profile → Delete Data and connected it to the existing authenticated deletion endpoint. Confirmed deletion stops expense synchronization, purges the account's SQLite rows and retry queue, and clears local Auth0 credentials. An HTTP 410 from startup offers deletion recovery.
+- Expo lint and TypeScript passed. Verified Profile navigation, the destructive confirmation, and cancellation on the Samsung. Seven API tests passed. Three disposable PostgreSQL tests were skipped in this run. The local API environment does not contain Auth0 Management credentials, and no live account deletion was attempted.
+
+## 2026-12-04 10:45 UTC
+
+- Centered a circular avatar and display name on Profile using Home's Auth0 picture, Gravatar, and initials fallbacks. Replaced the text Back control with an accessible arrow matching Settings. Verified the centered name, icon, and back navigation on the Samsung. Expo lint, TypeScript, and Git whitespace checks passed. Device verification used the signed-in profile.
+
+## 2026-12-04 10:48 UTC
+
+- Moved the cloud expense purge and financial-profile reset into the same committed transaction that marks deletion pending, before Auth0 can revoke credentials. The server retains the existing identity marker to block old tokens and returns success only after Auth0 confirms deletion. Requested the Management API delete:users scope and documented the backend-only configuration. Existing Neon migrations cover the change.
+- Added a regression assertion for the PostgreSQL state when Auth0 deletion fails. Git whitespace check passed. Deferred deletion tests until the maintainer provides the Management API credentials, as requested.
+
+## 2026-12-04 10:51 UTC
+
+- Reviewed the app environment ignore rule. Git confirms `.env`, `.env.local`, and `.env.production` are ignored and `.env.example` is exempt. Only the example files are tracked in the app and API folders. The API's own ignore file covers its `.env`. No environment file contents were read.
+
+## 2026-12-04 11:02 UTC
+
+- Moved the three Management settings from the ignored Expo environment to the ignored API environment without printing their values. Restarted local FastAPI and verified the Auth0 Management token grant included `delete:users`.
+- Ran Delete Data on the Samsung for the account explicitly confirmed by the maintainer. Neon develop went from eight expense rows to zero, cleared the financial profile, and recorded completion after Auth0 confirmed deletion. Android SQLite contained zero account, expense, and outbox rows. A cold launch returned to sign-in. Marked the Goal 8 verification complete.
+- Expo lint, TypeScript, and seven API tests passed. Three disposable PostgreSQL automated tests were skipped. The end-to-end deletion used Neon develop directly.
+
+## 2026-12-04 11:11 UTC
+
+- Implemented re-registration for a reused Auth0 subject. A verified access token must carry an interactive authentication timestamp later than completed deletion. The backend presents empty onboarding and saves the cutoff so earlier sessions remain blocked after re-registration. The app requests fresh authentication and clears old SQLite account data when the snapshot shows a different onboarding lifecycle.
+- Added migration 003 and a deployable Auth0 Post Login Action with setup documentation. They were not applied to Neon or the live Auth0 tenant. Android verification is pending those settings.
+- Expo lint, TypeScript, Action syntax, Git whitespace, and all 11 API tests passed against disposable PostgreSQL. The new regression verifies fresh onboarding and rejection of the earlier session's bootstrap, expense reads, onboarding writes, and account deletion.

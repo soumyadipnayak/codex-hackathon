@@ -16,7 +16,7 @@ Planned on 2026-12-03. Work will proceed step by step as requested.
 ## 3. Settings
 
 - [x] Replace the Home header's sign-out control with a Settings button that opens a new screen.
-- [x] Include Profile, Terms, Privacy, Help, and a red Log out action. Terms and Privacy open the public site, Help opens a support email draft, and Profile is marked Coming soon until step 8.
+- [x] Include Profile, Terms, Privacy, Help, and a red Log out action. Terms and Privacy open the public site, and Help opens a support email draft.
 
 ## 4. FastAPI and Neon setup
 
@@ -48,10 +48,19 @@ Planned on 2026-12-03. Work will proceed step by step as requested.
 - [x] Save expense changes to SQLite immediately and retry queued cloud mutations while signed in. Keep each expense's changes in order and reuse its cloud ID across retries.
 - [x] Use 70% of the user's saved monthly income as the expected expenses until a monthly model forecast is available.
 
+## 7a. Production API and Android release (moved up from Goal 11)
+
+- [x] Deploy the production FastAPI service and configure its URL for Android production builds. The configured endpoint returns a healthy response.
+- [x] Build the production APK from `main` with GitHub Actions. The public v1.5.0 release contains `release.apk`, which matches the website's download link.
+- [ ] Verify the production PostgreSQL connection with an authenticated check.
+
 ## 8. Profile and data deletion
 
-- [ ] Add a Profile screen under Settings with Delete Data as its only action for the MVP.
-- [ ] Delete the authenticated user's records from local SQLite and cloud PostgreSQL, and remove the user's account from Auth0.
+- [x] Add a Profile screen under Settings with Delete Data as its only action for the MVP.
+- [x] Connect confirmed deletion to the authenticated API, which removes the Auth0 account and cloud finance records while retaining an account deletion marker. Clear this account's SQLite data and stored credentials after server confirmation.
+- [x] Verify end-to-end deletion on Android through local FastAPI, Neon develop, and the Auth0 Management API using an account explicitly approved for deletion.
+- [x] Allow the same social identity to re-register after fresh authentication. Keep pre-deletion sessions blocked after onboarding.
+- [ ] Apply migration 003, deploy the Auth0 Post Login Action, and verify same-provider re-registration on Android.
 
 ## 9. ML models
 
@@ -64,8 +73,3 @@ Planned on 2026-12-03. Work will proceed step by step as requested.
 
 - [ ] Deploy the trained models to a Hugging Face Space using Gradio and ZeroGPU.
 - [ ] Connect FastAPI to the hosted inference endpoints.
-
-## 11. Production API and Android release
-
-- [ ] Deploy FastAPI to Render and configure the production service connections.
-- [ ] Create a GitHub Actions workflow that builds the Android release APK from `main` with the production endpoints and publishes it to GitHub Releases for the website download.

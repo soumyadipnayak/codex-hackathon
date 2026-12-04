@@ -2,20 +2,20 @@ import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 
 import {
-  createFinanceExpense, deleteFinanceExpense, downloadFinanceSnapshot, FinanceApiError,
+  createFinanceExpense, deleteFinanceAccount, deleteFinanceExpense, downloadFinanceSnapshot, FinanceApiError,
   updateFinanceExpense, type OnboardingInput,
 } from '@/api/finance';
 import { authApiAudience } from '@/auth/config';
 import { useAuth0 } from '@/auth/sdk';
 
 import {
-  confirmExpenseMutation, deferExpenseMutation, deleteDeviceExpense, loadOfflineCurrency,
+  confirmExpenseMutation, deferExpenseMutation, deleteDeviceExpense, deleteLocalFinanceAccount, loadOfflineCurrency,
   queueExpenseMutation, readExpenseMutation, saveCloudFinanceSnapshot, updateDeviceExpense, type AccountProfile,
 } from './database';
 import type { Expense, StoredExpense } from './expenses';
 
 type SessionState =
-  | { status: 'syncing' | 'onboarding' }
+  | { status: 'syncing' | 'onboarding' | 'deletion' }
   | { status: 'ready'; currency: string }
   | { status: 'error'; message: string };
 type FinanceActions = {
@@ -26,6 +26,7 @@ type FinanceActions = {
   submitExpense: (expense: Expense) => Promise<void>;
   editExpense: (original: StoredExpense, expense: Expense) => Promise<void>;
   removeExpense: (expense: StoredExpense) => Promise<void>;
+  deleteAccount: () => Promise<void>;
 };
 export const FinanceActionsContext = createContext<FinanceActions | null>(null);
 
@@ -36,11 +37,14 @@ export function useFinanceActions() {
 }
 
 export function useFinanceSession(account: AccountProfile) {
-  const { getCredentials } = useAuth0();
+  const { getCredentials, clearCredentials } = useAuth0();
   const [state, setState] = useState<SessionState>({ status: 'syncing' });
   const [attempt, setAttempt] = useState(0);
   const [expenseRevision, setExpenseRevision] = useState(0);
+  const [startupSyncFinished, setStartupSyncFinished] = useState(false);
   const session = useRef<AbortController | null>(null);
+  const expenseSync = useRef<AbortController | null>(null);
+  const cloudDeletionConfirmed = useRef(false);
   const wakeSync = useRef<() => void>(() => {});
   const { id, name, email, picture } = account;
 
@@ -49,32 +53,46 @@ export function useFinanceSession(account: AccountProfile) {
     const { signal } = controller;
     session.current = controller;
     async function load() {
-      const token = await financeAccessToken(getCredentials);
-      const snapshot = await downloadFinanceSnapshot(token, signal);
-      const onboarded = await saveCloudFinanceSnapshot({ id, name, email, picture }, snapshot, signal);
-      if (onboarded && !snapshot.currency) throw new Error('Account currency is missing');
-      if (!signal.aborted) setState(onboarded && snapshot.currency
-        ? { status: 'ready', currency: snapshot.currency }
-        : { status: 'onboarding' });
-    }
-    void load().catch(async (error: unknown) => {
-      const canUseCache = !(error instanceof FinanceApiError) || error.status >= 500;
-      const currency = canUseCache ? await loadOfflineCurrency(id).catch(() => undefined) : undefined;
-      if (!signal.aborted && currency) {
-        setState({ status: 'ready', currency });
-        return;
+      const cachedCurrency = await loadOfflineCurrency(id).catch(() => undefined);
+      if (signal.aborted) return;
+      setStartupSyncFinished(false);
+      if (cachedCurrency) setState({ status: 'ready', currency: cachedCurrency });
+      try {
+        const token = await financeAccessToken(getCredentials);
+        const snapshot = await downloadFinanceSnapshot(token, signal);
+        const onboarded = await saveCloudFinanceSnapshot({ id, name, email, picture }, snapshot, signal);
+        if (onboarded && !snapshot.currency) throw new Error('Account currency is missing');
+        if (signal.aborted) return;
+        setExpenseRevision((previous) => previous + 1);
+        setState(onboarded && snapshot.currency
+          ? { status: 'ready', currency: snapshot.currency }
+          : { status: 'onboarding' });
+      } catch (error) {
+        if (signal.aborted) return;
+        if (error instanceof FinanceApiError && error.status === 410) {
+          setState({ status: 'deletion' });
+          return;
+        }
+        const canUseCache = !(error instanceof FinanceApiError) || error.status >= 500;
+        if (!(cachedCurrency && canUseCache)) {
+          setState({
+            status: 'error', message: financeErrorMessage(error, 'FinBuddy couldn’t sync your account. Try again.'),
+          });
+        }
+      } finally {
+        if (!signal.aborted) setStartupSyncFinished(true);
       }
-      if (!signal.aborted) setState({
-        status: 'error', message: financeErrorMessage(error, 'FinBuddy couldn’t sync your account. Try again.'),
-      });
-    });
+    }
+    void load();
     return () => controller.abort();
   }, [id, name, email, picture, getCredentials, attempt]);
 
-  const ready = state.status === 'ready';
+  // Apply the startup snapshot before uploading queued changes.
+  const ready = state.status === 'ready' && startupSyncFinished;
   useEffect(() => {
     if (!ready) return;
     const controller = new AbortController();
+    expenseSync.current = controller;
     const { signal } = controller;
     let running = false;
     async function drain() {
@@ -174,8 +192,28 @@ export function useFinanceSession(account: AccountProfile) {
     wakeSync.current();
   }
 
+  async function deleteAccount() {
+    if (!cloudDeletionConfirmed.current) {
+      const signal = session.current?.signal;
+      if (!signal || signal.aborted) throw new Error('Finance session is unavailable');
+      const token = await financeAccessToken(getCredentials);
+      await deleteFinanceAccount(token, signal);
+      cloudDeletionConfirmed.current = true;
+    }
+    session.current?.abort();
+    expenseSync.current?.abort();
+    try {
+      await deleteLocalFinanceAccount(id);
+      await clearCredentials();
+    } catch (error) {
+      setState({ status: 'deletion' });
+      throw error;
+    }
+  }
+
   function retry() {
     setState({ status: 'syncing' });
+    setStartupSyncFinished(false);
     setAttempt((previous) => previous + 1);
   }
 
@@ -187,6 +225,7 @@ export function useFinanceSession(account: AccountProfile) {
     submitExpense,
     editExpense,
     removeExpense,
+    deleteAccount,
   };
   return { state, retry, actions };
 }

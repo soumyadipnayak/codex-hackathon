@@ -5,7 +5,7 @@ from unittest.mock import patch
 from uuid import uuid4
 
 import psycopg
-from fastapi import HTTPException
+from fastapi import HTTPException, Request
 from fastapi.testclient import TestClient
 
 from finbuddy_api.auth import require_subject
@@ -154,6 +154,14 @@ class FinancePostgresTests(TestCase):
             delete.side_effect = HTTPException(503, "Pending")
             self.assertEqual(self.client.delete("/v1/me").status_code, 503)
             self.assertEqual(self.client.get("/v1/me/bootstrap").status_code, 410)
+            with psycopg.connect(DATABASE_URL) as db:
+                pending = db.execute("""
+                    SELECT deletion_requested_at IS NOT NULL, deleted_at,
+                           monthly_income_minor, onboarding_complete, user_category,
+                           (SELECT count(*) FROM finbuddy.expenses WHERE user_id = users.id)
+                    FROM finbuddy.users WHERE auth_subject = %s
+                """, (self.alice,)).fetchone()
+                self.assertEqual(pending, (True, None, None, None, None, 0))
             delete.side_effect = None
             self.assertEqual(self.client.delete("/v1/me").status_code, 204)
             self.assertEqual(self.client.delete("/v1/me").status_code, 204)
@@ -166,3 +174,35 @@ class FinancePostgresTests(TestCase):
                 WHERE user_id = (SELECT id FROM finbuddy.users WHERE auth_subject = %s)
             """, (self.alice,)).fetchone()
             self.assertEqual(count, 0)
+
+    def test_deleted_social_identity_can_onboard_after_fresh_sign_in(self):
+        self.subject = f"google-oauth2|{uuid4()}"
+        self.sign_in()
+        self.onboard()
+        with patch("finbuddy_api.finance.delete_auth0_user"):
+            self.assertEqual(self.client.delete("/v1/me").status_code, 204)
+        self.assertEqual(self.client.get("/v1/me/bootstrap").status_code, 410)
+        with psycopg.connect(DATABASE_URL) as db:
+            cutoff, = db.execute(
+                "SELECT deleted_at FROM finbuddy.users WHERE auth_subject = %s", (self.subject,)
+            ).fetchone()
+
+        authenticated_at = int(cutoff.timestamp() * 1000) + 1
+
+        def fresh_sign_in(request: Request):
+            request.state.authentication_time = authenticated_at
+            return self.subject
+
+        app.dependency_overrides[require_subject] = fresh_sign_in
+        response = self.client.get("/v1/me/bootstrap")
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(response.json()["onboarded"])
+        self.assertEqual(response.json()["monthlySpending"], [])
+        self.onboard()
+        self.assertEqual(self.client.get("/v1/me/expenses").json()["expenses"], [])
+
+        authenticated_at -= 1
+        self.assertEqual(self.client.get("/v1/me/bootstrap").status_code, 403)
+        self.assertEqual(self.client.put("/v1/me/onboarding", json=self.onboarding()).status_code, 403)
+        self.assertEqual(self.client.get("/v1/me/expenses").status_code, 403)
+        self.assertEqual(self.client.delete("/v1/me").status_code, 403)

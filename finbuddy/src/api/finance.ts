@@ -22,7 +22,7 @@ type FinanceMutation =
   | { method: 'POST'; payload: Omit<Expense, 'category'> & { categoryId: ExpenseCategory } }
   | { method: 'PATCH'; payload: Pick<Expense, 'title' | 'amountMinor' | 'occurredOn'> &
     { categoryId: ExpenseCategory; expectedUpdatedAt?: string } }
-  | { method: 'PUT'; payload?: undefined };
+  | { method: 'PUT' | 'DELETE'; payload?: undefined };
 
 export class FinanceApiError extends Error {
   constructor(public readonly status: number) {
@@ -31,7 +31,7 @@ export class FinanceApiError extends Error {
 }
 
 async function requestFinance(
-  path: `/v1/me/${string}`,
+  path: '/v1/me' | `/v1/me/${string}`,
   token: string,
   signal: AbortSignal,
   mutation?: FinanceMutation,
@@ -54,11 +54,19 @@ async function requestFinance(
       signal: controller.signal,
     });
     if (!response.ok) throw new FinanceApiError(response.status);
+    if (mutation?.method === 'DELETE') {
+      if (response.status !== 204) throw new Error('Account deletion was not confirmed');
+      return;
+    }
     return await response.json();
   } finally {
     clearTimeout(deadline);
     signal.removeEventListener('abort', abort);
   }
+}
+
+export async function deleteFinanceAccount(token: string, signal: AbortSignal) {
+  await requestFinance('/v1/me', token, signal, { method: 'DELETE' });
 }
 
 function record(value: unknown): Record<string, unknown> {

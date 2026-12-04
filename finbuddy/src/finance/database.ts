@@ -206,6 +206,14 @@ export async function writeCloudFinanceSnapshot(
 ) {
   await db.withTransactionAsync(async () => {
     if (signal.aborted) throw new Error('Finance sync was cancelled');
+    const existing = await db.getFirstAsync<{ onboardingComplete: string | null }>(
+      'SELECT onboarding_complete AS onboardingComplete FROM users WHERE id = ?', account.id,
+    );
+    if (existing?.onboardingComplete &&
+      Date.parse(existing.onboardingComplete) !== Date.parse(snapshot.onboardingComplete ?? '')) {
+      // A new account for the same Auth0 subject starts without the previous device data.
+      await db.runAsync('DELETE FROM users WHERE id = ?', account.id);
+    }
     await saveAccountProfile(db, account);
     await db.runAsync(`
       UPDATE users SET onboarding_complete = ?, monthly_income_minor = ?, currency = ?, time_zone = ?,
@@ -217,13 +225,20 @@ export async function writeCloudFinanceSnapshot(
     await db.runAsync(`
       DELETE FROM expenses WHERE user_id = ? AND cloud_id IS NOT NULL
       AND cloud_id NOT IN (SELECT cloud_id FROM expense_outbox WHERE user_id = ?)
-    `, account.id, account.id);
+      AND cloud_id NOT IN (SELECT value FROM json_each(?))
+    `, account.id, account.id, JSON.stringify(snapshot.expenses.map((expense) => expense.id)));
     if (snapshot.expenses.length > 0) {
       const statement = await db.prepareAsync(`
         INSERT INTO expenses (
           user_id, cloud_id, title, category_id, amount_minor, occurred_on, currency, updated_at, deleted_at
         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-        ON CONFLICT(user_id, cloud_id) WHERE cloud_id IS NOT NULL DO NOTHING
+        ON CONFLICT(user_id, cloud_id) WHERE cloud_id IS NOT NULL DO UPDATE SET
+          title = excluded.title, category_id = excluded.category_id, amount_minor = excluded.amount_minor,
+          occurred_on = excluded.occurred_on, currency = excluded.currency,
+          updated_at = excluded.updated_at, deleted_at = excluded.deleted_at
+        WHERE NOT EXISTS (
+          SELECT 1 FROM expense_outbox WHERE user_id = excluded.user_id AND cloud_id = excluded.cloud_id
+        )
       `);
       try {
         for (const expense of snapshot.expenses) {
@@ -331,6 +346,10 @@ export function loadOfflineCurrency(userId: string) {
   return runAccountWork(async (db) => (await db.getFirstAsync<{ currency: string }>(
     'SELECT currency FROM users WHERE id = ? AND onboarding_complete IS NOT NULL', userId,
   ))?.currency);
+}
+
+export function deleteLocalFinanceAccount(userId: string) {
+  return runAccountWork((db) => db.runAsync('DELETE FROM users WHERE id = ?', userId));
 }
 
 export function updateDeviceExpense(userId: string, expense: Expense, signal: AbortSignal) {

@@ -1,6 +1,6 @@
 import logging
+import os
 from contextlib import asynccontextmanager
-from os import environ
 from typing import Annotated
 
 import jwt
@@ -8,7 +8,7 @@ import psycopg
 from fastapi import Depends, FastAPI, HTTPException, Request
 
 from .auth import require_database_health_token, require_subject
-from .config import ApiDocsSettings, Settings
+from .config import Settings
 from .finance import router as finance_router
 
 logger = logging.getLogger(__name__)
@@ -24,13 +24,13 @@ async def lifespan(app: FastAPI):
     yield
 
 
-local_docs = "RENDER" not in environ and ApiDocsSettings().finbuddy_local_docs
+is_local = os.getenv("ENV") == "local"
 app = FastAPI(
     title="FinBuddy API",
     lifespan=lifespan,
-    openapi_url="/openapi.json" if local_docs else None,
-    docs_url="/docs" if local_docs else None,
-    redoc_url="/redoc" if local_docs else None,
+    docs_url="/docs" if is_local else None,
+    redoc_url="/redoc" if is_local else None,
+    openapi_url="/openapi.json" if is_local else None,
 )
 app.include_router(finance_router)
 

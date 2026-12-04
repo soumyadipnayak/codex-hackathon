@@ -28,6 +28,8 @@ Yarn is the planned package manager. The current app uses `package-lock.json`. H
 
 ## Testing and debugging
 
+Before starting the FastAPI server or running API tests locally, run `$env:ENV = 'local'` in the same PowerShell session. When testing that the docs routes are hidden, explicitly unset `ENV` or set it to a different value for that check.
+
 The test framework is undecided. When adding a feature or fixing a bug, define explicit inputs, expected outcomes, and failure behavior. Add and run targeted automated tests once a runner is in place. Run lint and typecheck for app changes, and report any checks blocked by tooling or the environment.
 
 Prioritize these scenarios as the relevant features are built.

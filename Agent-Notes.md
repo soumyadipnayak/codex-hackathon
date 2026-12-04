@@ -548,3 +548,17 @@ Built-in ImageGen prompt used for the artwork.
 
 - Set the Swagger UI and ReDoc URLs explicitly using the same local-only condition as the OpenAPI schema. Verified all three routes and the OAuth redirect return 404 in simulated Render and 200 with local opt-in. The health endpoint returned 200 in every case.
 - Eight API tests and Git whitespace checks passed. Five PostgreSQL tests were skipped because no disposable database was configured. The change was verified locally.
+
+## 2026-12-04 18:38 UTC
+
+- Replaced the Render check and local docs opt-in with a process environment toggle. `/docs`, `/redoc`, and `/openapi.json` are enabled by default and disabled when `ENV=production`. Removed the old flag from the local environment and example and updated the README. The production service needs `ENV=production` set before deployment.
+- Verified all three docs routes and the Swagger OAuth redirect return 200 with `ENV` unset or set to `development` and 404 with `ENV=production`. `/health` returned 200 in all three cases. Eight API tests and Git whitespace checks passed. Five PostgreSQL tests were skipped because no disposable test database was configured. No hosted deployment was run.
+
+## 2026-12-04 18:39 UTC
+
+- Changed Swagger UI, ReDoc, and OpenAPI to require `ENV=local` in the API process environment. Updated the README with the PowerShell setup.
+- Verified the docs routes and Swagger OAuth redirect return 200 for `local` and 404 for unset, empty, `development`, and `production`. `/health` returned 200 in each case. Eight API tests and Git whitespace checks passed. Five PostgreSQL tests were skipped because no disposable test database was configured.
+
+## 2026-12-04 18:40 UTC
+
+- Recorded the PowerShell `ENV=local` step for future local API runs and tests in `AGENTS.md`. Git whitespace checks passed.

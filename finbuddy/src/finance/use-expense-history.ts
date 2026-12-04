@@ -2,10 +2,10 @@ import { useIsFocused } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { loadExpensePage, type ExpenseCursor } from './database';
-import type { Expense } from './expenses';
+import type { StoredExpense } from './expenses';
 
 type HistoryState = {
-  expenses: Expense[];
+  expenses: StoredExpense[];
   status: 'loading' | 'ready' | 'error';
   hasMore: boolean;
 };

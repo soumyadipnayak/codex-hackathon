@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="description" content="Read how the current FinBuddy website and Android development app handle data.">
+    <meta name="description" content="Read how the FinBuddy website and Android app handle account data, expense sync, and deletion.">
     <meta name="color-scheme" content="light dark">
     <meta name="referrer" content="strict-origin-when-cross-origin">
     <title>Privacy Policy | FinBuddy</title>
@@ -39,7 +39,7 @@
         <header class="legal-header">
           <p class="draft">Draft for review</p>
           <h1 id="legal-title">Privacy Policy</h1>
-          <p>This draft describes the FinBuddy public website and the current Android development app.</p>
+          <p>This draft describes how the FinBuddy public website and Android app handle your information.</p>
         </header>
         <section>
           <h2>Website visits</h2>
@@ -48,15 +48,19 @@
         <section>
           <h2>Account and profile</h2>
           <p>Auth0 handles authentication. The app receives your account identifier and available profile details, such as your name, email address, and profile picture URL. FinBuddy uses these to display your profile and open the finance records associated with your account.</p>
+          <p>The app sends an Auth0 access token to the FinBuddy API for authenticated requests. The API associates your finance records with your Auth0 account identifier and issuer. It uses the authentication timestamp supplied by Auth0 to verify a fresh sign-in if you register again with a previously deleted identity.</p>
           <p>To display your avatar, the app may request the image from your profile picture provider. If that image is unavailable and your account has an email address, the app may send a SHA-256 hash of your normalized email address to Gravatar to look up an avatar.</p>
         </section>
         <section>
           <h2>Finance records</h2>
-          <p>The current app stores profile details, categories, budget figures, and expense records in a SQLite database on the device. Expense records include a description, date, category, amount, and currency. Development builds may populate these records with examples. The current app does not sync this database to a FinBuddy server.</p>
+          <p>FinBuddy stores the monthly income and approximate monthly spending you submit during onboarding, along with your account currency, time zone, and onboarding completion date. Regular expense records include a description, date, category, amount, currency, and timestamps for changes or deletion. FinBuddy uses these records to show your ledger, spending totals, and budget figures.</p>
+          <p>The app stores profile details and finance records in a SQLite database on the device. The FinBuddy API, hosted on Render, stores synced finance records in Neon PostgreSQL. Offline expense changes are queued on your device and retried while the app is active and you are signed in. An expense you delete disappears from the visible ledger and totals. FinBuddy keeps a record marked as deleted so the removal can sync across devices.</p>
         </section>
         <section>
           <h2>Retention and removal</h2>
-          <p>Signing out ends the app session. Local records can remain on the device after sign-out. You can remove the app’s local records from the current device by clearing FinBuddy’s app storage in Android settings. That action does not delete the Auth0 account. Email the address below for account or data requests.</p>
+          <p>Signing out ends the app session. Local records and pending changes can remain on the device after sign-out. Clearing FinBuddy’s app storage in Android settings removes the local copy and any pending changes on that device. Cloud records and your Auth0 identity are managed separately through account deletion.</p>
+          <p>When available in your app version, use <strong>Settings → Profile → Delete Data</strong> while connected to the internet. After you confirm, FinBuddy deletes your regular expenses and onboarding estimates from the active cloud database, clears your financial profile, and requests deletion of your Auth0 identity. Once the server confirms completion, the app clears your account data, pending changes, and stored session on the device that requested deletion. To remove any copies still stored on other devices, clear FinBuddy’s app storage on those devices.</p>
+          <p>FinBuddy retains an account deletion record containing your Auth0 identifier, issuer, and deletion timestamps to block access from earlier sessions. If you register again with the same social login, your previous finance records stay deleted. Copies in cloud recovery history, where available, may remain until that history expires.</p>
         </section>
         <section>
           <h2>Contact</h2>

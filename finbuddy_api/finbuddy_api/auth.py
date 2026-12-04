@@ -65,4 +65,7 @@ def require_subject(
     subject = claims["sub"]
     if not subject.strip() or claims.get("gty") == "client-credentials" or subject.endswith("@clients"):
         raise unauthorized
+    authentication_time = claims.get("https://finbuddy.soumyadipnayak.in/authenticated_at")
+    if type(authentication_time) is int and authentication_time > 0:
+        request.state.authentication_time = authentication_time
     return subject

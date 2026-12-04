@@ -7,7 +7,11 @@ export default function LoginScreen() {
   const { authorize } = useAuth0();
   const signIn = useAuthAction(
     () => authorize(
-      { scope: 'openid profile email', audience: authApiAudience },
+      {
+        scope: 'openid profile email',
+        audience: authApiAudience,
+        additionalParameters: { prompt: 'login' },
+      },
       { customScheme: authConfig?.scheme },
     ),
     'Sign-in failed. Check your connection and try again.',

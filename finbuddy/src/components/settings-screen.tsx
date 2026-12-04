@@ -106,7 +106,7 @@ export function SettingsScreen() {
           <Text accessibilityRole="header" style={[styles.heading, { color: colors.ink }]}>Settings</Text>
         </View>
         <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-          <SettingsRow title="Profile" icon="user" description="Coming soon" />
+          <SettingsRow title="Profile" icon="user" onPress={() => router.push('/profile')} />
           <SettingsRow title="Terms" icon="file-lines" href={legalLinks.terms} />
           <SettingsRow title="Privacy" icon="shield-halved" href={legalLinks.privacy} />
           <SettingsRow title="Help" icon="circle-question" href={`mailto:${supportEmail}?subject=FinBuddy%20support`} last={!showApiConnection} />

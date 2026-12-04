@@ -4,16 +4,16 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import { useBrandPalette } from '@/hooks/use-brand-palette';
 
-export function ProfileAvatar({ initials, urls }: { initials: string; urls: string[] }) {
+export function ProfileAvatar({ initials, urls, size = 48 }: { initials: string; urls: string[]; size?: number }) {
   const colors = useBrandPalette();
   const [index, setIndex] = useState(0);
   const [displayedImage, setDisplayedImage] = useState<string>();
   const uri = urls[index];
 
   return (
-    <View style={[styles.avatar, { backgroundColor: colors.softGreen }]}>
+    <View style={[styles.avatar, { width: size, height: size, borderRadius: size / 2, backgroundColor: colors.softGreen }]}>
       {(!uri || displayedImage !== uri) && (
-        <Text style={[styles.initials, { color: colors.ink }]} accessible={false}>
+        <Text style={[styles.initials, { color: colors.ink, fontSize: size * 15 / 48 }]} accessible={false}>
           {initials}
         </Text>
       )}
@@ -34,8 +34,8 @@ export function ProfileAvatar({ initials, urls }: { initials: string; urls: stri
 
 const styles = StyleSheet.create({
   avatar: {
-    width: 48, height: 48, borderRadius: 24, overflow: 'hidden',
+    overflow: 'hidden',
     alignItems: 'center', justifyContent: 'center',
   },
-  initials: { fontSize: 15, fontWeight: '700' },
+  initials: { fontWeight: '700' },
 });

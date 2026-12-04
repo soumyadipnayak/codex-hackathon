@@ -462,3 +462,7 @@ Built-in ImageGen prompt used for the artwork.
 - Implemented re-registration for a reused Auth0 subject. A verified access token must carry an interactive authentication timestamp later than completed deletion. The backend presents empty onboarding and saves the cutoff so earlier sessions remain blocked after re-registration. The app requests fresh authentication and clears old SQLite account data when the snapshot shows a different onboarding lifecycle.
 - Added migration 003 and a deployable Auth0 Post Login Action with setup documentation. They were not applied to Neon or the live Auth0 tenant. Android verification is pending those settings.
 - Expo lint, TypeScript, Action syntax, Git whitespace, and all 11 API tests passed against disposable PostgreSQL. The new regression verifies fresh onboarding and rejection of the earlier session's bootstrap, expense reads, onboarding writes, and account deletion.
+
+## 2026-12-04 11:19 UTC
+
+- Fixed Render's setuptools flat-layout build error by moving the Auth0 Action to the repository-level `auth0/` directory, updating the setup link, and explicitly limiting package discovery to `finbuddy_api`. Built the wheel from Render's service root and confirmed it contained the API package and wheel metadata. Action syntax, Git whitespace, and seven API tests passed. Four PostgreSQL tests were skipped in this packaging check. No deployment was triggered.

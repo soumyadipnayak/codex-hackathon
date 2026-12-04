@@ -482,3 +482,48 @@ Built-in ImageGen prompt used for the artwork.
 ## 2026-12-04 11:54 UTC
 
 - Rewrote the Android release notes for expense editing and deletion, offline startup and retry, the 70% budget default, Profile, deletion, and social re-registration. Updated the draft Terms and Privacy pages to explain cloud sync, local and pending data, expense deletion markers, account deletion, and the retained authentication cutoff. Preserved the draft status. Both pages passed HTML parsing and local-link checks, and Git whitespace checks passed. The website was not published.
+
+## 2026-12-04 12:02 UTC
+
+- Made the Android Auth0 audience explicitly required in the shared alpha and production workflow and documented GitHub variable scope and Render-only Management credentials. Verified the effective GitHub variables in both environments and confirmed they use the same native Auth0 client exercised on Android. Tested rejection of a missing audience and injection into both EAS profiles. No build, deployment, or GitHub settings change was made.
+
+## 2026-12-04 14:09 UTC
+
+- Reapplied the shared tab inset fix after it was reverted: disabled NativeTabs' automatic content inset on Home and Expenses, and applied the bottom safe-area edge in the shared expense tab screen.
+- Expo lint, TypeScript, Android bundle export, and Gradle debug build passed on the prior application of this change. The Samsung still has the higher-version alpha installed, so installing the debug APK for post-fix device verification requires handling the existing app installation and data carefully.
+
+## 2026-12-04 14:12 UTC
+
+- Changed the GitHub Android release workflow to run EAS CLI's local APK build on the Ubuntu runner and use its direct output, rather than request a cloud build and download the APK. The runner now sets up Java 17 and the Android SDK 36, NDK 27.1, and CMake 3.22.1 needed by SDK 58.
+- Kept Expo-managed Android signing credentials remote. With `credentialsSource: remote`, EAS CLI fetches the signing key for the local build using `EXPO_TOKEN`; the workflow does not download or persist a separate keystore. Replaced the workflow's tracked `eas.json` mutation with CI-prefixed config overrides so EAS sees a clean Git worktree.
+- Expo lint, TypeScript, workflow YAML and Bash syntax, JavaScript syntax, and app-config CI override/fallback checks passed. Did not dispatch the workflow; EAS local builds are not supported on this Windows host.
+
+## 2026-12-04 14:26 UTC
+
+- Added a lockfile-keyed npm download cache and a Gradle cache limited to wrapper distributions and downloaded dependency artifacts. Trusted `main` and `develop` runs can update their branch-scoped caches; other refs are read-only.
+- Deliberately did not cache `node_modules`, the Android SDK/NDK, Gradle build outputs, APKs, EAS credentials, or config files. This avoids stale generated build state and prevents secrets from entering reusable caches. Checked the current alpha run's timings: Android SDK setup took 28 seconds and app dependency install plus lint/typecheck took 16 seconds; the Gradle build was still running.
+- Parsed workflow YAML, checked the cache scope and paths, and ran Git whitespace checks. The active run was not modified and the new caches were not yet exercised.
+
+## 2026-12-04 14:58 UTC
+
+- Added monthly income editing to Profile with currency-aware input validation, an account-scoped idempotent `PUT /v1/me/income` API operation, local SQLite persistence, and refreshed finance totals. Existing onboarding spending history is unchanged. Updated the draft privacy policy and removed the default-budget helper text at the maintainer's request.
+- Added API model validation and a database-backed regression test for authorization, idempotent updates, account isolation, and preserved spending history. The database test was skipped because `FINBUDDY_TEST_DATABASE_URL` is not configured.
+- The connected device's development API was still running older code and did not expose the new route. Restarted that specific local server and verified its health and OpenAPI route. Expo lint, TypeScript, eight runnable API tests, and `git diff --check` passed. A post-change on-device save was not performed.
+
+## 2026-12-04 15:07 UTC
+
+- Changed monthly income edits to save locally and enqueue a per-account `income_outbox` row atomically. The background sync worker sends the idempotent income PUT, retries after transient failures, and coalesces newer edits without acknowledging or delaying them when an older request completes. Startup snapshots preserve queued local income; SQLite migration 5 adds the queue, which is deleted with its account.
+- Updated the first-time sync checklist, contributor guidance, and draft privacy policy for local-first income changes.
+- Expo lint, TypeScript, Android JavaScript export, eight runnable API tests, isolated SQLite checks for migration/retry/snapshot preservation/account isolation/cascade, and `git diff --check` passed. Five database-backed API tests remain skipped because no disposable test database is configured. No on-device offline sync test was performed.
+
+## 2026-12-04 15:20 UTC
+
+- Added a Home refresh control beside Settings. It fetches the latest finance snapshot, merges it into SQLite, and refreshes the provider while the local expense and income outboxes remain protected. Snapshot downloads are serialized with startup and background sync to avoid stale-response races.
+- After a newly added expense is confirmed by the background sync worker, the app automatically refreshes the cloud snapshot without delaying the local-first save. Refresh shows a loader, blocks duplicate taps, and reports manual or background refresh errors.
+- Expo lint, TypeScript, Android JavaScript export, and `git diff --check` passed. No on-device UI check was performed.
+
+## 2026-12-04 15:28 UTC
+
+- Marked every Goal 7a checklist item complete per the maintainer's request after they reported the test successful. The production PostgreSQL authenticated check was not independently repeated during this documentation task.
+- Rewrote `changelog.md` in plain, user-facing language to cover refresh, monthly income, expenses and offline sync, onboarding, account deletion, budget behavior, limitations, and installation.
+- `git diff --check` passed. Expo lint and TypeScript had passed for the preceding app change; no additional on-device verification was performed during this documentation update.

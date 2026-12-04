@@ -7,7 +7,9 @@ import psycopg
 from cryptography.hazmat.primitives.asymmetric import rsa
 from fastapi.testclient import TestClient
 from jwt.algorithms import RSAAlgorithm
+from pydantic import ValidationError
 
+from finbuddy_api.finance_models import MonthlyIncomeUpdate
 from finbuddy_api.main import app
 
 ISSUER = "https://tenant.example.com/"
@@ -47,6 +49,19 @@ class ApiTests(TestCase):
         return jwt.encode(
             payload | claims, signer or self.signer, algorithm="RS256", headers={"kid": "test"}
         )
+
+    def test_monthly_income_payload_accepts_zero_and_rejects_invalid_amounts(self):
+        for amount in (0, 9_007_199_254_740_991):
+            with self.subTest(amount=amount):
+                self.assertEqual(
+                    MonthlyIncomeUpdate.model_validate({"monthlyIncomeMinor": amount}).monthly_income_minor,
+                    amount,
+                )
+        for amount in (-1, 9_007_199_254_740_992, 1.5, True):
+            with self.subTest(amount=amount), self.assertRaises(ValidationError):
+                MonthlyIncomeUpdate.model_validate({"monthlyIncomeMinor": amount})
+        with self.assertRaises(ValidationError):
+            MonthlyIncomeUpdate.model_validate({"monthlyIncomeMinor": 100, "currency": "USD"})
 
     def get_subject(self, token):
         return self.client.get("/auth/me", headers={"Authorization": f"Bearer {token}"})

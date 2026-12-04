@@ -38,6 +38,14 @@ class OnboardingRequest(ApiModel):
         return self
 
 
+class MonthlyIncomeUpdate(ApiModel):
+    monthly_income_minor: Amount
+
+
+class MonthlyIncomeResponse(ApiModel):
+    monthly_income_minor: Amount
+
+
 class Category(ApiModel):
     id: str
     label: str

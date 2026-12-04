@@ -18,7 +18,7 @@ type AccountState = {
 };
 export type FinanceSnapshot = AccountState & { expenses: CloudExpense[] };
 type FinanceMutation =
-  | { method: 'PUT'; payload: OnboardingInput }
+  | { method: 'PUT'; payload: OnboardingInput | { monthlyIncomeMinor: number } }
   | { method: 'POST'; payload: Omit<Expense, 'category'> & { categoryId: ExpenseCategory } }
   | { method: 'PATCH'; payload: Pick<Expense, 'title' | 'amountMinor' | 'occurredOn'> &
     { categoryId: ExpenseCategory; expectedUpdatedAt?: string } }
@@ -67,6 +67,17 @@ async function requestFinance(
 
 export async function deleteFinanceAccount(token: string, signal: AbortSignal) {
   await requestFinance('/v1/me', token, signal, { method: 'DELETE' });
+}
+
+export async function updateFinanceIncome(monthlyIncomeMinor: number, token: string, signal: AbortSignal) {
+  const result = record(await requestFinance('/v1/me/income', token, signal, {
+    method: 'PUT',
+    payload: { monthlyIncomeMinor },
+  }));
+  if (!isAmount(result.monthlyIncomeMinor) || result.monthlyIncomeMinor !== monthlyIncomeMinor) {
+    throw new Error('Unexpected monthly income update response');
+  }
+  return result.monthlyIncomeMinor;
 }
 
 function record(value: unknown): Record<string, unknown> {

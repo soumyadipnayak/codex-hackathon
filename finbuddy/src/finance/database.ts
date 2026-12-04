@@ -46,8 +46,8 @@ export async function initializeFinanceDatabase(db: SQLiteDatabase) {
   await db.execAsync('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
   await db.withTransactionAsync(async () => {
     const version = await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version');
-    if (version?.user_version === 4) return;
-    if (version == null || ![0, 1, 2, 3].includes(version.user_version)) {
+    if (version?.user_version === 5) return;
+    if (version == null || ![0, 1, 2, 3, 4].includes(version.user_version)) {
       throw new Error('Unsupported finance database version');
     }
     if (version.user_version === 0) await initializeVersionOne(db);
@@ -66,7 +66,7 @@ export async function initializeFinanceDatabase(db: SQLiteDatabase) {
       ALTER TABLE expenses ADD COLUMN updated_at TEXT;
       ALTER TABLE expenses ADD COLUMN deleted_at TEXT;
     `);
-    await db.execAsync(`
+    if (version.user_version < 4) await db.execAsync(`
       CREATE TABLE expense_outbox (
         id INTEGER PRIMARY KEY,
         user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -76,6 +76,15 @@ export async function initializeFinanceDatabase(db: SQLiteDatabase) {
       );
       CREATE INDEX expense_outbox_owner ON expense_outbox(user_id, cloud_id, id);
       PRAGMA user_version = 4;
+    `);
+    if (version.user_version < 5) await db.execAsync(`
+      CREATE TABLE income_outbox (
+        user_id TEXT PRIMARY KEY NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        monthly_income_minor INTEGER NOT NULL
+          CHECK (typeof(monthly_income_minor) = 'integer' AND monthly_income_minor >= 0),
+        retry_at INTEGER NOT NULL DEFAULT 0
+      );
+      PRAGMA user_version = 5;
     `);
   });
 }
@@ -216,11 +225,15 @@ export async function writeCloudFinanceSnapshot(
     }
     await saveAccountProfile(db, account);
     await db.runAsync(`
-      UPDATE users SET onboarding_complete = ?, monthly_income_minor = ?, currency = ?, time_zone = ?,
-                       user_category = ?, monthly_spending_json = ?
+      UPDATE users SET onboarding_complete = ?,
+        monthly_income_minor = CASE
+          WHEN EXISTS (SELECT 1 FROM income_outbox WHERE user_id = ?) THEN monthly_income_minor
+          ELSE ?
+        END,
+        currency = ?, time_zone = ?, user_category = ?, monthly_spending_json = ?
       WHERE id = ?
-    `, snapshot.onboardingComplete, snapshot.monthlyIncomeMinor, snapshot.currency, snapshot.timeZone,
-    snapshot.userCategory, JSON.stringify(snapshot.monthlySpending), account.id);
+    `, snapshot.onboardingComplete, account.id, snapshot.monthlyIncomeMinor, snapshot.currency,
+    snapshot.timeZone, snapshot.userCategory, JSON.stringify(snapshot.monthlySpending), account.id);
     // Older device-only expenses have no cloud ID and survive a successful sync.
     await db.runAsync(`
       DELETE FROM expenses WHERE user_id = ? AND cloud_id IS NOT NULL
@@ -342,10 +355,54 @@ export function confirmExpenseMutation(userId: string, jobId: number, expense: C
   }));
 }
 
-export function loadOfflineCurrency(userId: string) {
-  return runAccountWork(async (db) => (await db.getFirstAsync<{ currency: string }>(
-    'SELECT currency FROM users WHERE id = ? AND onboarding_complete IS NOT NULL', userId,
-  ))?.currency);
+export function loadOfflineAccount(userId: string) {
+  return runAccountWork((db) => db.getFirstAsync<{ currency: string | null; monthlyIncomeMinor: number | null }>(`
+    SELECT currency, monthly_income_minor AS monthlyIncomeMinor FROM users
+    WHERE id = ? AND onboarding_complete IS NOT NULL
+  `, userId));
+}
+
+export function saveMonthlyIncome(userId: string, monthlyIncomeMinor: number, signal: AbortSignal) {
+  return runAccountWork((db) => db.withTransactionAsync(async () => {
+    if (signal.aborted) throw new Error('Monthly income update was cancelled');
+    if (!Number.isSafeInteger(monthlyIncomeMinor) || monthlyIncomeMinor < 0) {
+      throw new Error('Monthly income must be a non-negative amount in minor units');
+    }
+    const result = await db.runAsync(`
+      UPDATE users SET monthly_income_minor = ?
+      WHERE id = ? AND onboarding_complete IS NOT NULL
+    `, monthlyIncomeMinor, userId);
+    if (!result.changes) throw new Error('Finance account was not found');
+    await db.runAsync(`
+      INSERT INTO income_outbox (user_id, monthly_income_minor) VALUES (?, ?)
+      ON CONFLICT(user_id) DO UPDATE SET
+        monthly_income_minor = excluded.monthly_income_minor, retry_at = 0
+    `, userId, monthlyIncomeMinor);
+    if (signal.aborted) throw new Error('Monthly income update was cancelled');
+  }));
+}
+
+export function readIncomeMutation(userId: string) {
+  return runAccountWork((db) => db.getFirstAsync<{ monthlyIncomeMinor: number }>(`
+    SELECT monthly_income_minor AS monthlyIncomeMinor FROM income_outbox
+    WHERE user_id = ? AND retry_at <= ?
+  `, userId, Date.now()));
+}
+
+export function deferIncomeMutation(userId: string, monthlyIncomeMinor: number) {
+  return runAccountWork((db) => db.runAsync(`
+    UPDATE income_outbox SET retry_at = ?
+    WHERE user_id = ? AND monthly_income_minor = ?
+  `, Date.now() + 60_000, userId, monthlyIncomeMinor));
+}
+
+export function confirmIncomeMutation(userId: string, monthlyIncomeMinor: number, signal: AbortSignal) {
+  return runAccountWork((db) => db.withTransactionAsync(async () => {
+    if (signal.aborted) return;
+    await db.runAsync(`
+      DELETE FROM income_outbox WHERE user_id = ? AND monthly_income_minor = ?
+    `, userId, monthlyIncomeMinor);
+  }));
 }
 
 export function deleteLocalFinanceAccount(userId: string) {

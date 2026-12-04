@@ -1,17 +1,16 @@
 # FinBuddy
 
-FinBuddy is an Android-first personal finance app for seeing where your money goes. It brings monthly spending, category breakdowns, and recent expenses together in one dashboard. New accounts start with an empty expense history and no budget forecast.
+FinBuddy is an Android-first personal finance app for seeing where your money goes. It brings monthly spending, category breakdowns, and recent expenses together in one dashboard. It saves expense changes on the device and syncs them through a FastAPI backend hosted on Render with PostgreSQL on Neon.
 
 [Public website](https://finbuddy.soumyadipnayak.in/) · [GitHub Releases](https://github.com/soumyadipnayak/codex-hackathon/releases) · [MVP roadmap](Agents-Checklist.md)
 
 ## What works today
 
-- **Home** shows monthly spending, spending by category, and recent expenses. The remaining budget appears when a forecast is available.
-- **Expenses** loads history from SQLite in batches as you scroll. Monthly totals include all records for the month.
-- **Account** supports Auth0 sign-in, session restoration, and logout. Finance records are stored on the device and scoped to the signed-in account.
-- **Settings** links to the public Terms and Privacy pages and opens a support email draft.
-
-Add expense and Profile are placeholders in the alpha.
+- **Home** shows monthly spending, spending by category, recent expenses, and the remaining budget. The expected budget defaults to 70% of saved monthly income until a model forecast is available.
+- **Expenses** supports adding, editing, and deleting regular expenses. History is loaded in batches from SQLite. Monthly spending totals exclude deleted expenses and onboarding estimates.
+- **Onboarding** collects monthly income and estimates for the previous six completed months. Users can skip two months or enter zero for a month with no spending. Supplied estimates appear under their months in Expenses.
+- **Offline and sync** lets users with a restored session and completed onboarding cached on the device open Home and record expenses offline. Changes appear after the local save, survive restarts, and sync when connected while the app is active. First-time sign-in and onboarding require a connection.
+- **Account and settings** includes Auth0 sign-in, session restoration, and logout, plus access to Profile, Terms, Privacy, and Help. Under Profile, users can delete their finance data and FinBuddy Auth0 identity. A fresh sign-in with the same social login can start a new account with an empty ledger.
 
 ## Tech stack
 
@@ -20,6 +19,8 @@ Add expense and Profile are placeholders in the alpha.
 | Mobile app | React Native, Expo SDK 58, Expo Router, TypeScript |
 | Authentication | Auth0 Universal Login via `react-native-auth0` |
 | Local data | SQLite via `expo-sqlite`, with amounts stored in integer minor units and an explicit currency |
+| Backend API | Python, FastAPI, and Uvicorn, hosted on Render |
+| Cloud data | PostgreSQL hosted on Neon, accessed from FastAPI via Psycopg |
 | Public website | HTML, CSS, JavaScript, Tailwind CSS, and Font Awesome |
 | Hosting and builds | GitHub Pages for the website, GitHub Actions and Expo Build for Android APKs |
 
@@ -30,6 +31,9 @@ Add expense and Profile are placeholders in the alpha.
 | [`finbuddy/`](finbuddy/) | Expo app, native build configuration, and npm lockfile |
 | [`finbuddy/src/app/`](finbuddy/src/app/) | App routes and navigation |
 | [`finbuddy/src/finance/`](finbuddy/src/finance/) | SQLite schema, expense queries, and budget calculations |
+| [`finbuddy_api/`](finbuddy_api/) | FastAPI service, Auth0 token validation, and PostgreSQL data access |
+| [`database/migrations/`](database/migrations/) | Neon PostgreSQL schema migrations |
+| [`auth0/`](auth0/) | Auth0 Post Login Action for social re-registration |
 | [`finbuddy_pfw/`](finbuddy_pfw/) | Static website with Home, Terms, and Privacy pages |
 | [`.github/workflows/`](.github/workflows/) | Website deployment and Android release workflows |
 | [`changelog.md`](changelog.md) | Android release notes and testing guidance |
@@ -37,6 +41,8 @@ Add expense and Profile are placeholders in the alpha.
 ## Architecture
 
 Auth0 handles sign-in and session restoration. Expo Router keeps Home, Expenses, and Settings behind the signed-in session. The app uses the Auth0 account ID to select the corresponding records in the device’s SQLite database.
+
+FastAPI validates Auth0 access tokens and scopes cloud queries to the signed-in account. Expense changes and their pending sync operations are saved together in SQLite. The app retries pending operations in order per expense and reuses the same expense ID across retries.
 
 Home reads four recent expenses. Expenses retrieves older records in 40-row batches, sorted by date and ID. Both screens share monthly totals calculated in SQLite, so browsing more pages leaves the spending total consistent.
 
@@ -47,15 +53,16 @@ The public site is a separate static project. It hosts the product overview and 
 - The [website workflow](.github/workflows/deploy-finbuddy-pfw.yml) deploys the static site from `main` to GitHub Pages.
 - The manual [Android alpha workflow](.github/workflows/draft-android-alpha.yml) uses Expo Build to produce a signed APK from `develop` and attaches it to a draft GitHub prerelease. The release body comes from [the changelog](changelog.md).
 - The manual [Android production workflow](.github/workflows/draft-android-production.yml) builds a signed APK from `main` and attaches it to a draft stable release. It uses the same [changelog](changelog.md) for the release body.
-- Set `EXPO_PUBLIC_API_URL` in the `develop` GitHub environment for alpha builds and in `prod` for production builds.
+- In GitHub Actions, set `EXPO_PUBLIC_API_URL` and `EXPO_PUBLIC_AUTH0_AUDIENCE` for `develop` (alpha) and `prod` (production). Use the corresponding Render service URL and Auth0 API identifier. The shared build workflow requires both values before it starts an EAS build.
+- Set `EXPO_PUBLIC_AUTH0_DOMAIN`, `EXPO_PUBLIC_AUTH0_CLIENT_ID`, `FINBUDDY_EAS_OWNER`, and `FINBUDDY_EAS_PROJECT_ID` as GitHub variables. Shared values can live at repository level, and individual environments can override them. The workflows use the existing `EXPO_TOKEN` secret.
 
 ## Cloud finance setup
 
-1. Run the [initial finance migration](database/migrations/001_finance.sql) and then the [expense deletion migration](database/migrations/002_expense_deletion_timestamp.sql) as the schema owner in the `finbuddy` database on the target Neon branch. If the initial migration has already run, apply only the expense deletion migration before deploying the updated API. The `finbuddy_api` runtime role must already exist.
+1. As schema owner, apply any outstanding migrations in order on the target Neon branch before deploying the API. Start with [001 finance schema](database/migrations/001_finance.sql), followed by [002 expense deletion timestamps](database/migrations/002_expense_deletion_timestamp.sql) and [003 account re-registration](database/migrations/003_account_reregistration.sql). The `finbuddy_api` runtime role must already exist.
 2. Set `EXPO_PUBLIC_AUTH0_AUDIENCE` to the same Auth0 API identifier as FastAPI's `AUTH0_AUDIENCE`. Use the app's ignored `.env.local` for local builds and the `develop` and `prod` GitHub environments for releases. The audience is independent of the API base URL. If the API uses Per-app authorization, grant the FinBuddy native application User-Delegated Access in Auth0. Sign in again to replace credentials issued before the audience was configured. [Auth0 application access policies](https://auth0.com/docs/get-started/apis/api-access-policies-for-applications)
 3. In a development or alpha app with the audience configured, use **Settings → API connection** to verify that FastAPI accepts the signed-in user's access token. The backend API contract is available in its OpenAPI docs.
 
-Account deletion in Settings → Profile uses `DELETE /v1/me`. Enable it with a dedicated Auth0 Machine-to-Machine application authorized for the **Auth0 Management API** with the `delete:users` permission. Set `AUTH0_MANAGEMENT_ISSUER` to the canonical tenant URL with a trailing slash and add `AUTH0_MANAGEMENT_CLIENT_ID` and `AUTH0_MANAGEMENT_CLIENT_SECRET` to the API environment. For local development, use the ignored `finbuddy_api/.env` and restart FastAPI after adding the values. [Backend environment example](finbuddy_api/.env.example) · [Auth0 delete user API](https://auth0.com/docs/api/management/v2/users/delete-users-by-id)
+Account deletion in Settings → Profile uses `DELETE /v1/me`. Enable it with a dedicated Auth0 Machine-to-Machine application authorized for the **Auth0 Management API** with the `delete:users` permission. On each Render FastAPI service, set `AUTH0_MANAGEMENT_ISSUER` to the canonical tenant URL with a trailing slash and add `AUTH0_MANAGEMENT_CLIENT_ID` and `AUTH0_MANAGEMENT_CLIENT_SECRET`. Those credentials belong to the backend environment. For local development, use the ignored `finbuddy_api/.env` and restart FastAPI after adding the values. [Backend environment example](finbuddy_api/.env.example) · [Auth0 delete user API](https://auth0.com/docs/api/management/v2/users/delete-users-by-id)
 
 The API returns 503 before changing account data if the Management credentials are missing. Once configured, it removes regular expenses and onboarding estimates and clears the financial profile in one PostgreSQL transaction. It retains an account deletion marker with the Auth0 issuer and subject to block outstanding access tokens. It then asks Auth0 to delete the identity. If Auth0 is temporarily unavailable, the cloud data stays deleted and the user can retry account deletion. After both steps succeed, the app clears that account's local data, queued expenses, and stored session.
 
@@ -65,7 +72,7 @@ The public `/health` endpoint is the app and deployment readiness probe. To enab
 
 ## Roadmap
 
-The MVP plan includes manual expense entry, onboarding, profile and data deletion, and account-scoped cloud sync through FastAPI and Neon PostgreSQL. Planned spending models cover the onboarding baseline, a monthly budget forecast, and feedback when adding an expense. The [MVP checklist](Agents-Checklist.md) tracks the implementation and planned deployment.
+Planned spending models cover the onboarding baseline, a monthly budget forecast, and feedback when adding an expense. The [MVP checklist](Agents-Checklist.md) tracks implementation and deployment status.
 
 ## License
 

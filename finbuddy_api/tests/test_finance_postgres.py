@@ -83,6 +83,41 @@ class FinancePostgresTests(TestCase):
         self.assertNotIn("monthly_expense", {category["id"] for category in complete["categories"]})
         self.assertEqual(self.client.get("/v1/me/expenses").json()["expenses"], [])
 
+    def test_monthly_income_update_is_authorized_idempotent_and_preserves_history(self):
+        self.assertEqual(self.client.put("/v1/me/income", json={"monthlyIncomeMinor": 0}).status_code, 401)
+        self.sign_in()
+        self.assertEqual(self.client.put("/v1/me/income", json={"monthlyIncomeMinor": 0}).status_code, 409)
+        original = self.onboard()
+
+        updated = self.client.put("/v1/me/income", json={"monthlyIncomeMinor": 0})
+        self.assertEqual(updated.status_code, 200, updated.text)
+        self.assertEqual(updated.json(), {"monthlyIncomeMinor": 0})
+        self.assertEqual(
+            self.client.put("/v1/me/income", json={"monthlyIncomeMinor": 0}).json(),
+            updated.json(),
+        )
+        self.assertEqual(self.client.put(
+            "/v1/me/income", json={"monthlyIncomeMinor": 9_007_199_254_740_992},
+        ).status_code, 422)
+        self.assertEqual(self.client.put(
+            "/v1/me/income", json={"monthlyIncomeMinor": -1},
+        ).status_code, 422)
+        self.assertEqual(self.client.put(
+            "/v1/me/income", json={"monthlyIncomeMinor": 100, "currency": "USD"},
+        ).status_code, 422)
+
+        snapshot = self.client.get("/v1/me/bootstrap").json()
+        self.assertEqual(snapshot["monthlyIncomeMinor"], 0)
+        self.assertEqual(snapshot["monthlySpending"], original["monthlySpending"])
+        self.subject = self.bob
+        self.onboard()
+        self.assertEqual(
+            self.client.put("/v1/me/income", json={"monthlyIncomeMinor": 120_000}).status_code,
+            200,
+        )
+        self.subject = self.alice
+        self.assertEqual(self.client.get("/v1/me/bootstrap").json()["monthlyIncomeMinor"], 0)
+
     def test_expense_pagination_isolation_and_repeat_create(self):
         self.sign_in()
         self.onboard()

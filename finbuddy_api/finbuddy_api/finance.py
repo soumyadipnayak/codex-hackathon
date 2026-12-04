@@ -11,7 +11,8 @@ from psycopg.rows import dict_row
 
 from .auth import require_subject
 from .finance_models import (
-    Bootstrap, Expense, ExpenseCursor, ExpenseInput, ExpensePage, ExpenseUpdate, OnboardingRequest,
+    Bootstrap, Expense, ExpenseCursor, ExpenseInput, ExpensePage, ExpenseUpdate, MonthlyIncomeResponse,
+    MonthlyIncomeUpdate, OnboardingRequest,
 )
 from .management import delete_auth0_user
 
@@ -157,6 +158,18 @@ def onboard(payload: OnboardingRequest, request: Request, subject: Subject, db: 
             onboarding_complete = now() WHERE id = %s
     """, (payload.monthly_income_minor, payload.currency, payload.time_zone, account["id"]))
     return bootstrap_response(db, read_account(db, owner))
+
+
+@router.put("/income")
+def update_monthly_income(
+    payload: MonthlyIncomeUpdate, request: Request, subject: Subject, db: Database,
+) -> MonthlyIncomeResponse:
+    account = require_onboarded(request, read_account(db, identity(request, subject), lock=True))
+    db.execute(
+        "UPDATE finbuddy.users SET monthly_income_minor = %s WHERE id = %s",
+        (payload.monthly_income_minor, account["id"]),
+    )
+    return MonthlyIncomeResponse(monthly_income_minor=payload.monthly_income_minor)
 
 
 @router.get("/expenses")

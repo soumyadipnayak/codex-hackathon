@@ -1,21 +1,29 @@
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 
-import { createFinanceExpense, downloadFinanceSnapshot, FinanceApiError, type OnboardingInput } from '@/api/finance';
+import {
+  createFinanceExpense, deleteFinanceExpense, downloadFinanceSnapshot, FinanceApiError,
+  updateFinanceExpense, type OnboardingInput,
+} from '@/api/finance';
 import { authApiAudience } from '@/auth/config';
 import { useAuth0 } from '@/auth/sdk';
 
-import { saveCloudExpense, saveCloudFinanceSnapshot, type AccountProfile } from './database';
-import type { Expense } from './expenses';
+import {
+  deleteDeviceExpense, saveCloudExpense, saveCloudFinanceSnapshot, updateDeviceExpense, type AccountProfile,
+} from './database';
+import type { Expense, StoredExpense } from './expenses';
 
 type SessionState =
   | { status: 'syncing' | 'onboarding' }
   | { status: 'ready'; currency: string }
   | { status: 'error'; message: string };
 type FinanceActions = {
+  accountId: string;
   currency: string | null;
   expenseRevision: number;
   submitOnboarding: (input: OnboardingInput) => Promise<void>;
   submitExpense: (expense: Expense) => Promise<void>;
+  editExpense: (original: StoredExpense, expense: Expense) => Promise<void>;
+  removeExpense: (expense: StoredExpense) => Promise<void>;
 };
 export const FinanceActionsContext = createContext<FinanceActions | null>(null);
 
@@ -65,14 +73,47 @@ export function useFinanceSession(account: AccountProfile) {
     }
   }
 
-  async function submitExpense(expense: Expense) {
+  function getExpenseSignal() {
     const signal = session.current?.signal;
     if (state.status !== 'ready' || !signal || signal.aborted) throw new Error('Finance session is unavailable');
+    return signal;
+  }
+
+  function refreshExpenses(signal: AbortSignal) {
+    if (signal.aborted) throw new Error('Expense request was cancelled');
+    setExpenseRevision((previous) => previous + 1);
+  }
+
+  async function submitExpense(expense: Expense) {
+    const signal = getExpenseSignal();
     const token = await financeAccessToken(getCredentials);
     const saved = await createFinanceExpense(expense, token, signal);
     await saveCloudExpense(id, saved, signal);
-    if (signal.aborted) throw new Error('Expense save was cancelled');
-    setExpenseRevision((previous) => previous + 1);
+    refreshExpenses(signal);
+  }
+
+  async function editExpense(original: StoredExpense, expense: Expense) {
+    const signal = getExpenseSignal();
+    if (original.cloudId) {
+      const token = await financeAccessToken(getCredentials);
+      const updated = await updateFinanceExpense(original.cloudId, original.updatedAt, expense, token, signal);
+      await saveCloudExpense(id, updated, signal);
+    } else {
+      await updateDeviceExpense(id, expense, signal);
+    }
+    refreshExpenses(signal);
+  }
+
+  async function removeExpense(expense: StoredExpense) {
+    const signal = getExpenseSignal();
+    if (expense.cloudId) {
+      const token = await financeAccessToken(getCredentials);
+      const deleted = await deleteFinanceExpense(expense.cloudId, token, signal);
+      await saveCloudExpense(id, deleted, signal);
+    } else {
+      await deleteDeviceExpense(id, expense.id, signal);
+    }
+    refreshExpenses(signal);
   }
 
   function retry() {
@@ -81,10 +122,13 @@ export function useFinanceSession(account: AccountProfile) {
   }
 
   const actions: FinanceActions = {
+    accountId: id,
     currency: state.status === 'ready' ? state.currency : null,
     expenseRevision,
     submitOnboarding,
     submitExpense,
+    editExpense,
+    removeExpense,
   };
   return { state, retry, actions };
 }

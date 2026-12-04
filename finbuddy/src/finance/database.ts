@@ -4,8 +4,8 @@ import type { FinanceSnapshot } from '@/api/finance';
 
 import {
   categoryIds, expenseCategories, getBudgetSummary, getLocalMonth, getMonthBudget,
-  type CategorySpending, type Expense, type ExpenseCategories, type ExpenseCategory, type ExpenseCategoryDetails,
-  type MonthlySpending,
+  type CategorySpending, type CloudExpense, type Expense, type ExpenseCategories,
+  type ExpenseCategory, type ExpenseCategoryDetails, type MonthlySpending, type StoredExpense,
 } from './expenses';
 
 export type AccountProfile = { id: string; name: string | null; email: string | null; picture: string | null };
@@ -19,12 +19,15 @@ type StoredAccount = AccountProfile & {
 type CategoryRow = ExpenseCategoryDetails & { id: ExpenseCategory };
 export type ExpenseCursor = Pick<Expense, 'occurredOn' | 'id'>;
 const expensePageSize = 40;
+const storedExpenseColumns = `
+  CAST(id AS TEXT) AS id, title, category_id AS category, amount_minor AS amountMinor,
+  occurred_on AS occurredOn, currency, cloud_id AS cloudId, updated_at AS updatedAt
+`;
 
 function readExpenses(db: SQLiteDatabase, userId: string, limit: number, after?: ExpenseCursor) {
-  return db.getAllAsync<Expense>(`
-    SELECT CAST(id AS TEXT) AS id, title, category_id AS category,
-           amount_minor AS amountMinor, occurred_on AS occurredOn, currency
-    FROM expenses WHERE user_id = ?
+  return db.getAllAsync<StoredExpense>(`
+    SELECT ${storedExpenseColumns}
+    FROM expenses WHERE user_id = ? AND deleted_at IS NULL
     ${after ? 'AND (occurred_on, expenses.id) < (?, CAST(? AS INTEGER))' : ''}
     ORDER BY occurred_on DESC, expenses.id DESC
     LIMIT ?
@@ -43,13 +46,13 @@ export async function initializeFinanceDatabase(db: SQLiteDatabase) {
   await db.execAsync('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
   await db.withTransactionAsync(async () => {
     const version = await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version');
-    if (version?.user_version === 2) return;
-    if (version?.user_version !== 0 && version?.user_version !== 1) {
+    if (version?.user_version === 3) return;
+    if (version?.user_version !== 0 && version?.user_version !== 1 && version?.user_version !== 2) {
       throw new Error('Unsupported finance database version');
     }
     if (version.user_version === 0) await initializeVersionOne(db);
 
-    await db.execAsync(`
+    if (version.user_version < 2) await db.execAsync(`
       ALTER TABLE users ADD COLUMN onboarding_complete TEXT;
       ALTER TABLE users ADD COLUMN monthly_income_minor INTEGER;
       ALTER TABLE users ADD COLUMN currency TEXT;
@@ -58,7 +61,11 @@ export async function initializeFinanceDatabase(db: SQLiteDatabase) {
       ALTER TABLE users ADD COLUMN monthly_spending_json TEXT NOT NULL DEFAULT '[]';
       ALTER TABLE expenses ADD COLUMN cloud_id TEXT;
       CREATE UNIQUE INDEX expenses_cloud_id ON expenses(user_id, cloud_id) WHERE cloud_id IS NOT NULL;
-      PRAGMA user_version = 2;
+    `);
+    await db.execAsync(`
+      ALTER TABLE expenses ADD COLUMN updated_at TEXT;
+      ALTER TABLE expenses ADD COLUMN deleted_at TEXT;
+      PRAGMA user_version = 3;
     `);
   });
 }
@@ -128,7 +135,8 @@ export async function readFinanceAccount(db: SQLiteDatabase, account: AccountPro
   const spending = await db.getAllAsync<CategorySpending>(`
     SELECT category_id AS id, SUM(amount_minor) AS amountMinor
     FROM expenses
-    WHERE user_id = ? AND occurred_on >= ? AND occurred_on < date(?, '+1 month') AND currency = ?
+    WHERE user_id = ? AND deleted_at IS NULL
+      AND occurred_on >= ? AND occurred_on < date(?, '+1 month') AND currency = ?
     GROUP BY category_id
   `, account.id, monthStart, monthStart, budget.currency);
   return {
@@ -177,6 +185,12 @@ export function loadExpensePage(userId: string, after?: ExpenseCursor) {
   return runAccountWork((db) => readExpensePage(db, userId, after));
 }
 
+export function loadStoredExpense(userId: string, expenseId: string) {
+  return runAccountWork((db) => db.getFirstAsync<StoredExpense>(`
+    SELECT ${storedExpenseColumns} FROM expenses WHERE user_id = ? AND id = ? AND deleted_at IS NULL
+  `, userId, expenseId));
+}
+
 export async function writeCloudFinanceSnapshot(
   db: SQLiteDatabase, account: AccountProfile, snapshot: FinanceSnapshot, signal: AbortSignal,
 ) {
@@ -193,14 +207,16 @@ export async function writeCloudFinanceSnapshot(
     await db.runAsync('DELETE FROM expenses WHERE user_id = ? AND cloud_id IS NOT NULL', account.id);
     if (snapshot.expenses.length > 0) {
       const statement = await db.prepareAsync(`
-        INSERT INTO expenses (user_id, cloud_id, title, category_id, amount_minor, occurred_on, currency)
-        VALUES (?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO expenses (
+          user_id, cloud_id, title, category_id, amount_minor, occurred_on, currency, updated_at, deleted_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
       `);
       try {
         for (const expense of snapshot.expenses) {
           if (signal.aborted) throw new Error('Finance sync was cancelled');
           await statement.executeAsync(
-            account.id, expense.id, expense.title, expense.category, expense.amountMinor, expense.occurredOn, expense.currency,
+            account.id, expense.id, expense.title, expense.category, expense.amountMinor, expense.occurredOn,
+            expense.currency, expense.updatedAt, expense.deletedAt,
           );
         }
       } finally {
@@ -233,15 +249,41 @@ export function createExpenseId() {
   });
 }
 
-export function saveCloudExpense(userId: string, expense: Expense, signal: AbortSignal) {
+export function saveCloudExpense(userId: string, expense: CloudExpense, signal: AbortSignal) {
   return runAccountWork(async (db) => {
     if (signal.aborted) throw new Error('Expense save was cancelled');
     await db.runAsync(`
-      INSERT INTO expenses (user_id, cloud_id, title, category_id, amount_minor, occurred_on, currency)
-      VALUES (?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO expenses (
+        user_id, cloud_id, title, category_id, amount_minor, occurred_on, currency, updated_at, deleted_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(user_id, cloud_id) WHERE cloud_id IS NOT NULL DO UPDATE SET
         title = excluded.title, category_id = excluded.category_id, amount_minor = excluded.amount_minor,
-        occurred_on = excluded.occurred_on, currency = excluded.currency
-    `, userId, expense.id, expense.title, expense.category, expense.amountMinor, expense.occurredOn, expense.currency);
+        occurred_on = excluded.occurred_on, currency = excluded.currency,
+        updated_at = excluded.updated_at, deleted_at = excluded.deleted_at
+    `, userId, expense.id, expense.title, expense.category, expense.amountMinor, expense.occurredOn,
+    expense.currency, expense.updatedAt, expense.deletedAt);
+  });
+}
+
+export function updateDeviceExpense(userId: string, expense: Expense, signal: AbortSignal) {
+  return runAccountWork(async (db) => {
+    if (signal.aborted) throw new Error('Expense save was cancelled');
+    const result = await db.runAsync(`
+      UPDATE expenses SET title = ?, category_id = ?, amount_minor = ?, occurred_on = ?, updated_at = ?
+      WHERE user_id = ? AND id = ? AND cloud_id IS NULL AND deleted_at IS NULL
+    `, expense.title, expense.category, expense.amountMinor, expense.occurredOn,
+    new Date().toISOString(), userId, expense.id);
+    if (!result.changes) throw new Error('Expense was not found');
+  });
+}
+
+export function deleteDeviceExpense(userId: string, expenseId: string, signal: AbortSignal) {
+  return runAccountWork(async (db) => {
+    if (signal.aborted) throw new Error('Expense deletion was cancelled');
+    const now = new Date().toISOString();
+    await db.runAsync(`
+      UPDATE expenses SET deleted_at = ?, updated_at = ?
+      WHERE user_id = ? AND id = ? AND cloud_id IS NULL AND deleted_at IS NULL
+    `, now, now, userId, expenseId);
   });
 }

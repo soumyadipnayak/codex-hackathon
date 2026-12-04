@@ -1,23 +1,31 @@
 import { FontAwesomeFreeSolid } from '@react-native-vector-icons/fontawesome-free-solid';
+import { useRouter } from 'expo-router';
 import type { ComponentProps } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { formatExpenseDate, formatMoney, type Expense } from '@/finance/expenses';
+import { formatExpenseDate, formatMoney, type StoredExpense } from '@/finance/expenses';
 import { useFinance } from '@/finance/finance-provider';
 import { useBrandPalette } from '@/hooks/use-brand-palette';
 
-export function ExpenseRow({ expense }: { expense: Expense }) {
+export function ExpenseRow({ expense }: { expense: StoredExpense }) {
+  const router = useRouter();
   const { categories } = useFinance();
   const category = categories[expense.category];
   return (
-    <ExpenseLine
-      icon={category.icon}
-      iconColor={category.ink}
-      iconBackground={category.color}
-      title={expense.title}
-      detail={`${category.label} · ${formatExpenseDate(expense.occurredOn)}`}
-      amount={formatMoney(expense.amountMinor, expense.currency)}
-    />
+    <Pressable
+      accessibilityRole="button"
+      accessibilityHint="Opens expense details for editing or deletion"
+      onPress={() => router.push({ pathname: '/add-expense', params: { expenseId: expense.id } })}
+    >
+      <ExpenseLine
+        icon={category.icon}
+        iconColor={category.ink}
+        iconBackground={category.color}
+        title={expense.title}
+        detail={`${category.label} · ${formatExpenseDate(expense.occurredOn)}`}
+        amount={formatMoney(expense.amountMinor, expense.currency)}
+      />
+    </Pressable>
   );
 }
 

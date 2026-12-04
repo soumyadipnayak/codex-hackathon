@@ -1,4 +1,4 @@
-import { categoryIds, type Expense, type ExpenseCategory, type MonthlySpending } from '@/finance/expenses';
+import { categoryIds, type CloudExpense, type Expense, type ExpenseCategory, type MonthlySpending } from '@/finance/expenses';
 
 import { requestApi } from './client';
 
@@ -16,10 +16,13 @@ type AccountState = {
   onboardingComplete: string | null;
   userCategory: string | null;
 };
-export type FinanceSnapshot = AccountState & { expenses: Expense[] };
+export type FinanceSnapshot = AccountState & { expenses: CloudExpense[] };
 type FinanceMutation =
   | { method: 'PUT'; payload: OnboardingInput }
-  | { method: 'POST'; payload: Omit<Expense, 'category'> & { categoryId: ExpenseCategory } };
+  | { method: 'POST'; payload: Omit<Expense, 'category'> & { categoryId: ExpenseCategory } }
+  | { method: 'PATCH'; payload: Pick<Expense, 'title' | 'amountMinor' | 'occurredOn'> &
+    { categoryId: ExpenseCategory; expectedUpdatedAt?: string } }
+  | { method: 'PUT'; payload?: undefined };
 
 export class FinanceApiError extends Error {
   constructor(public readonly status: number) {
@@ -45,9 +48,9 @@ async function requestFinance(
       headers: {
         Accept: 'application/json',
         Authorization: `Bearer ${token}`,
-        ...(mutation ? { 'Content-Type': 'application/json' } : {}),
+        ...(mutation?.payload ? { 'Content-Type': 'application/json' } : {}),
       },
-      body: mutation && JSON.stringify(mutation.payload),
+      body: mutation?.payload && JSON.stringify(mutation.payload),
       signal: controller.signal,
     });
     if (!response.ok) throw new FinanceApiError(response.status);
@@ -98,21 +101,23 @@ function readAccountState(value: unknown): AccountState {
   return { onboardingComplete, monthlyIncomeMinor, monthlySpending: spending, currency, timeZone, userCategory };
 }
 
-function readExpense(value: unknown): Expense {
-  const { id, categoryId, title, amountMinor, occurredOn, currency } = record(value);
+function readExpense(value: unknown): CloudExpense {
+  const { id, categoryId, title, amountMinor, occurredOn, currency, updatedAt, deletedAt = null } = record(value);
   const category = categoryIds.find((candidate: ExpenseCategory) => candidate === categoryId);
   if (
     typeof id !== 'string' || !id || !category || typeof title !== 'string' || !title ||
     !isAmount(amountMinor) || amountMinor === 0 ||
     typeof occurredOn !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(occurredOn) ||
-    typeof currency !== 'string' || !/^[A-Z]{3}$/.test(currency)
+    typeof currency !== 'string' || !/^[A-Z]{3}$/.test(currency) ||
+    typeof updatedAt !== 'string' || !Number.isFinite(Date.parse(updatedAt)) ||
+    (deletedAt !== null && deletedAt !== updatedAt)
   ) throw new Error('Invalid finance expense response');
-  return { id, category, title, amountMinor, occurredOn, currency };
+  return { id, category, title, amountMinor, occurredOn, currency, updatedAt, deletedAt };
 }
 
-async function downloadExpenses(token: string, signal: AbortSignal): Promise<Expense[]> {
-  const expenses = new Map<string, Expense>();
-  let path: `/v1/me/expenses${string}` = '/v1/me/expenses?limit=100';
+async function downloadExpenses(token: string, signal: AbortSignal): Promise<CloudExpense[]> {
+  const expenses = new Map<string, CloudExpense>();
+  let path: `/v1/me/expenses${string}` = '/v1/me/expenses?limit=100&includeDeleted=true';
   while (true) {
     const page = record(await requestFinance(path, token, signal));
     if (!Array.isArray(page.expenses)) throw new Error('Invalid finance expense page');
@@ -127,7 +132,7 @@ async function downloadExpenses(token: string, signal: AbortSignal): Promise<Exp
     if (!last || last.id !== cursor.id || last.occurredOn !== cursor.occurredOn) {
       throw new Error('Invalid finance expense cursor');
     }
-    path = `/v1/me/expenses?limit=100&beforeDate=${last.occurredOn}&beforeId=${encodeURIComponent(last.id)}`;
+    path = `/v1/me/expenses?limit=100&includeDeleted=true&beforeDate=${last.occurredOn}&beforeId=${encodeURIComponent(last.id)}`;
   }
 }
 
@@ -148,6 +153,28 @@ export async function createFinanceExpense(expense: Expense, accessToken: string
     method: 'POST',
     payload: { ...fields, categoryId: category },
   }));
-  if (saved.id !== expense.id) throw new Error('Expense response has an unexpected ID');
+  if (saved.id !== expense.id || saved.deletedAt !== null) throw new Error('Unexpected expense save response');
   return saved;
+}
+
+export async function updateFinanceExpense(
+  id: string, updatedAt: string | null, expense: Expense, token: string, signal: AbortSignal,
+) {
+  const saved = readExpense(await requestFinance(`/v1/me/expenses/${encodeURIComponent(id)}`, token, signal, {
+    method: 'PATCH',
+    payload: {
+      categoryId: expense.category, title: expense.title, amountMinor: expense.amountMinor,
+      occurredOn: expense.occurredOn, expectedUpdatedAt: updatedAt ?? undefined,
+    },
+  }));
+  if (saved.id !== id || saved.deletedAt !== null) throw new Error('Unexpected expense update response');
+  return saved;
+}
+
+export async function deleteFinanceExpense(id: string, token: string, signal: AbortSignal) {
+  const deleted = readExpense(await requestFinance(
+    `/v1/me/expenses/${encodeURIComponent(id)}/deletion`, token, signal, { method: 'PUT' },
+  ));
+  if (deleted.id !== id || !deleted.deletedAt) throw new Error('Unexpected expense deletion response');
+  return deleted;
 }

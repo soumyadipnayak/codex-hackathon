@@ -114,9 +114,38 @@ class FinancePostgresTests(TestCase):
         self.assertEqual(self.client.get("/v1/me/expenses").json()["expenses"], [])
         self.assertEqual(self.client.patch(path, json={"title": "Other"}).status_code, 404)
         self.assertEqual(self.client.delete(path).status_code, 404)
+        self.assertEqual(self.client.put(f"{path}/deletion").status_code, 404)
         self.subject = self.alice
-        self.assertEqual(self.client.patch(path, json={"title": "Dinner"}).json()["title"], "Dinner")
+        changes = {"title": "Dinner", "expectedUpdatedAt": first.json()["updatedAt"]}
+        edited = self.client.patch(path, json=changes).json()
+        self.assertEqual(edited["title"], "Dinner")
+        self.assertGreater(edited["updatedAt"], first.json()["updatedAt"])
+        self.assertEqual(self.client.patch(path, json=changes).json(), edited)
+        self.assertEqual(self.client.patch(path, json=changes | {"title": "Stale"}).status_code, 409)
+
+        removed = self.client.put(f"{path}/deletion")
+        self.assertEqual(removed.status_code, 200)
+        deletion = removed.json()
+        self.assertEqual(deletion["deletedAt"], deletion["updatedAt"])
+        self.assertGreater(deletion["updatedAt"], edited["updatedAt"])
+        self.assertEqual(self.client.put(f"{path}/deletion").json(), deletion)
         self.assertEqual(self.client.delete(path).status_code, 204)
+        self.assertEqual(self.client.patch(path, json={"title": "Restored"}).status_code, 404)
+        self.assertEqual(self.client.post("/v1/me/expenses", json=payload).status_code, 409)
+        active = self.client.get("/v1/me/expenses").json()["expenses"]
+        self.assertEqual([row["id"] for row in active], [second.json()["id"]])
+        sync = self.client.get("/v1/me/expenses", params={"includeDeleted": True}).json()["expenses"]
+        self.assertEqual(next(row for row in sync if row["id"] == payload["id"]), deletion)
+        with psycopg.connect(DATABASE_URL) as db:
+            self.assertTrue(db.execute("""
+                SELECT deleted_at IS NOT NULL AND deleted_at = updated_at
+                FROM finbuddy.expenses WHERE id = %s
+            """, (payload["id"],)).fetchone()[0])
+            estimate_id, = db.execute("""
+                SELECT expenses.id FROM finbuddy.expenses JOIN finbuddy.users ON users.id = expenses.user_id
+                WHERE users.auth_subject = %s AND category_id = 'monthly_expense' LIMIT 1
+            """, (self.alice,)).fetchone()
+        self.assertEqual(self.client.put(f"/v1/me/expenses/{estimate_id}/deletion").status_code, 404)
 
     def test_account_deletion_blocks_old_tokens_and_recovers(self):
         self.sign_in()

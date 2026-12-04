@@ -408,3 +408,14 @@ Built-in ImageGen prompt used for the artwork.
 - Moved the database migrations directory out of the API folder to resolve a Render deployment failure caused by setuptools discovering multiple top-level packages in a flat layout: `Multiple top-level packages discovered in a flat-layout: ['migrations', 'finbuddy_api']`.
 - Rewrote `changelog.md` to reflect completed Goals 1–7, including authenticated cloud synchronization, first-time onboarding, and manual expense management. Removed the outdated local-only storage limitation and updated testing instructions and current limitations.
 - Goals 8–11 remain pending. The next planned task is Profile and account data deletion, followed by ML model development, model hosting, and production deployment.
+
+## 2026-12-04 10:01 UTC
+
+- Changed the temporary expected expenses to 70% of saved monthly income, rounded to the nearest minor unit. A forecast saved for the selected month takes precedence. Updated the checklist.
+- Passed Expo lint, TypeScript, Git whitespace checks, and targeted checks for rounding (including near the safe integer limit), zero or missing income, forecast precedence, and the remaining budget.
+
+## 2026-12-04 10:16 UTC
+
+- Added editing and confirmed deletion to regular expense rows on Home and Expenses. The app reuses the expense form and refreshes both views from SQLite. Cloud edits copy PostgreSQL's updated_at into SQLite. Deletion keeps a hidden record with matching updated_at and deleted_at in both databases. Repeating the same mutation does not change its timestamp, and stale edits are rejected. Existing device-only expenses remain editable and deletable in SQLite.
+- Added PostgreSQL migration 002 and SQLite migration 3. The maintainer applied the Neon change, and a read-only check confirmed that the runtime role sees the nullable timestamptz column. Restarted the normal local API with the new code and updated the checklist and migration documentation.
+- Passed lint, TypeScript, all ten API tests against a disposable PostgreSQL database, targeted SQLite migration and timestamp tests, and Git whitespace checks. On the Samsung, verified edit prefill, delete cancellation, refreshed totals, matching PostgreSQL and SQLite timestamps for edit and delete, and hidden deletion after a cold launch and resync. Restored the normal local API connection. No test writes were sent to Neon and no hosted deploy ran.

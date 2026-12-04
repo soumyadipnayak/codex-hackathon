@@ -1,41 +1,83 @@
 import { DateTimePicker } from '@expo/ui/community/datetime-picker';
 import { FontAwesomeFreeSolid } from '@react-native-vector-icons/fontawesome-free-solid';
-import { usePreventRemove, useRouter } from 'expo-router';
-import { useRef, useState } from 'react';
+import { useLocalSearchParams, usePreventRemove, useRouter } from 'expo-router';
+import { useEffect, useRef, useState } from 'react';
 import {
-  ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
+  ActivityIndicator, Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
   type TextInputProps,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { createExpenseId } from '@/finance/database';
+import { FinanceApiError } from '@/api/finance';
+import { createExpenseId, loadStoredExpense } from '@/finance/database';
 import {
-  categoryIds, expenseCategories, formatExpenseDate, getLocalDate, parseMoneyInput,
-  type Expense, type ExpenseCategory,
+  categoryIds, expenseAmountInput, expenseCategories, formatExpenseDate, getLocalDate, parseMoneyInput,
+  type Expense, type ExpenseCategory, type StoredExpense,
 } from '@/finance/expenses';
 import { financeErrorMessage, useFinanceActions } from '@/finance/finance-session';
 import { useBrandPalette } from '@/hooks/use-brand-palette';
 
 export function AddExpenseScreen() {
+  const { expenseId } = useLocalSearchParams<{ expenseId?: string }>();
+  return expenseId
+    ? <EditExpenseLoader key={expenseId} expenseId={expenseId} />
+    : <ExpenseForm />;
+}
+
+function EditExpenseLoader({ expenseId }: { expenseId: string }) {
   const colors = useBrandPalette();
+  const close = useCloseExpense();
+  const { accountId } = useFinanceActions();
+  const [expense, setExpense] = useState<StoredExpense | null | undefined>();
+  useEffect(() => {
+    let current = true;
+    void loadStoredExpense(accountId, expenseId).then(
+      (value) => { if (current) setExpense(value); },
+      () => { if (current) setExpense(null); },
+    );
+    return () => { current = false; };
+  }, [accountId, expenseId]);
+
+  if (expense) return <ExpenseForm original={expense} />;
+  return (
+    <SafeAreaView style={[styles.screen, styles.status, { backgroundColor: colors.background }]}>
+      {expense === undefined ? <ActivityIndicator color={colors.accent} accessibilityLabel="Loading expense" /> : (
+        <>
+          <Text accessibilityRole="alert" style={{ color: colors.ink }}>This expense is unavailable.</Text>
+          <Pressable accessibilityRole="button" onPress={close} style={styles.closeStatus}>
+            <Text style={{ color: colors.accent }}>Close</Text>
+          </Pressable>
+        </>
+      )}
+    </SafeAreaView>
+  );
+}
+
+function useCloseExpense() {
   const router = useRouter();
-  const { currency, submitExpense } = useFinanceActions();
-  const [category, setCategory] = useState<ExpenseCategory>();
-  const [title, setTitle] = useState('');
-  const [amount, setAmount] = useState('');
-  const [date, setDate] = useState(() => new Date());
+  return () => {
+    if (router.canGoBack()) router.back();
+    else router.replace('/(app)');
+  };
+}
+
+function ExpenseForm({ original }: { original?: StoredExpense }) {
+  const colors = useBrandPalette();
+  const close = useCloseExpense();
+  const { currency: accountCurrency, submitExpense, editExpense, removeExpense } = useFinanceActions();
+  const currency = original?.currency ?? accountCurrency;
+  const [category, setCategory] = useState<ExpenseCategory | undefined>(original?.category);
+  const [title, setTitle] = useState(original?.title ?? '');
+  const [amount, setAmount] = useState(() => original ? expenseAmountInput(original.amountMinor, original.currency) : '');
+  const [date, setDate] = useState(() => original ? new Date(`${original.occurredOn}T12:00:00`) : new Date());
   const [datePickerOpen, setDatePickerOpen] = useState(false);
-  const [pending, setPending] = useState(false);
+  const [operation, setOperation] = useState<'save' | 'delete'>();
   const [submitted, setSubmitted] = useState<Expense>();
   const [error, setError] = useState<string>();
   const saving = useRef(false);
+  const pending = operation !== undefined;
   const allowClose = usePreventRemove(pending);
   const editable = !pending && !submitted;
-
-  function close() {
-    if (router.canGoBack()) router.back();
-    else router.replace('/(app)');
-  }
 
   async function save() {
     if (saving.current || !currency) return;
@@ -48,26 +90,55 @@ export function AddExpenseScreen() {
     }
 
     saving.current = true;
-    setPending(true);
+    setOperation('save');
     setError(undefined);
     try {
       if (!expense && category && amountMinor !== null) {
         expense = {
-          id: await createExpenseId(), category, title: title.trim(),
+          id: original?.id ?? await createExpenseId(), category, title: title.trim(),
           amountMinor, occurredOn: getLocalDate(date), currency,
         };
         setSubmitted(expense);
       }
       if (!expense) return;
-      await submitExpense(expense);
+      if (original) await editExpense(original, expense);
+      else await submitExpense(expense);
       allowClose();
       close();
     } catch (cause) {
-      setError(financeErrorMessage(cause, 'Couldn’t confirm the save. Try again to finish saving this expense.'));
+      if (original && cause instanceof FinanceApiError && [404, 409].includes(cause.status)) {
+        setError('This expense changed elsewhere. Log out and sign in again to refresh your expenses.');
+      } else {
+        setError(financeErrorMessage(cause, 'Couldn’t confirm the save. Try again to finish saving this expense.'));
+      }
     } finally {
       saving.current = false;
-      setPending(false);
+      setOperation(undefined);
     }
+  }
+
+  async function remove() {
+    if (!original || saving.current) return;
+    saving.current = true;
+    setOperation('delete');
+    setError(undefined);
+    try {
+      await removeExpense(original);
+      allowClose();
+      close();
+    } catch (cause) {
+      setError(financeErrorMessage(cause, 'Couldn’t confirm deletion. Try deleting this expense again.'));
+    } finally {
+      saving.current = false;
+      setOperation(undefined);
+    }
+  }
+
+  function confirmDelete() {
+    Alert.alert('Delete expense?', 'This expense will be removed from your history and spending totals.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Delete', style: 'destructive', onPress: () => { void remove(); } },
+    ]);
   }
 
   function field(label: string, props: TextInputProps) {
@@ -90,10 +161,12 @@ export function AddExpenseScreen() {
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.screen}>
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
           <View style={styles.header}>
-            <Text accessibilityRole="header" style={[styles.title, { color: colors.ink }]}>Add expense</Text>
+            <Text accessibilityRole="header" style={[styles.title, { color: colors.ink }]}>
+              {original ? 'Edit expense' : 'Add expense'}
+            </Text>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Close add expense"
+              accessibilityLabel={original ? 'Close edit expense' : 'Close add expense'}
               accessibilityState={{ disabled: pending }}
               disabled={pending}
               onPress={close}
@@ -103,11 +176,11 @@ export function AddExpenseScreen() {
             </Pressable>
           </View>
 
-          <View accessible accessibilityLabel="Upload receipt, coming soon" accessibilityState={{ disabled: true }}
+          {!original && <View accessible accessibilityLabel="Upload receipt, coming soon" accessibilityState={{ disabled: true }}
             style={[styles.upload, { backgroundColor: colors.surface, borderColor: colors.border }]}>
             <FontAwesomeFreeSolid name="file-arrow-up" size={20} color={colors.secondary} accessible={false} />
             <Text style={[styles.label, { color: colors.secondary }]}>Upload receipt · Coming soon</Text>
-          </View>
+          </View>}
 
           <View style={styles.field}>
             <Text style={[styles.label, { color: colors.ink }]}>Category</Text>
@@ -185,11 +258,25 @@ export function AddExpenseScreen() {
             onPress={save}
             style={[styles.save, { backgroundColor: colors.button }]}
           >
-            {pending && <ActivityIndicator color={colors.buttonText} />}
+            {operation === 'save' && <ActivityIndicator color={colors.buttonText} />}
             <Text style={[styles.label, { color: colors.buttonText }]}>
-              {pending ? 'Saving expense…' : submitted ? 'Retry save' : 'Save expense'}
+              {operation === 'save' ? 'Saving expense…' : submitted ? 'Retry save' : original ? 'Save changes' : 'Save expense'}
             </Text>
           </Pressable>
+          {original && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityState={{ disabled: pending, busy: operation === 'delete' }}
+              disabled={pending}
+              onPress={confirmDelete}
+              style={[styles.save, { backgroundColor: colors.errorBackground }]}
+            >
+              {operation === 'delete' && <ActivityIndicator color={colors.error} />}
+              <Text style={[styles.label, { color: colors.error }]}>
+                {operation === 'delete' ? 'Deleting expense…' : 'Delete expense'}
+              </Text>
+            </Pressable>
+          )}
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
@@ -198,6 +285,8 @@ export function AddExpenseScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
+  status: { justifyContent: 'center', alignItems: 'center', gap: 12 },
+  closeStatus: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 16 },
   content: { width: '100%', maxWidth: 540, alignSelf: 'center', padding: 20, gap: 16 },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   title: { fontSize: 32, fontWeight: '800', letterSpacing: -1, flexShrink: 1 },

@@ -51,7 +51,7 @@ The public site is a separate static project. It hosts the product overview and 
 
 ## Cloud finance setup
 
-1. Run [the initial finance migration](finbuddy_api/migrations/001_finance.sql) once as the schema owner in the `finbuddy` database on the target Neon branch. It assumes the `finbuddy_api` runtime role already exists.
+1. Run the [initial finance migration](database/migrations/001_finance.sql) and then the [expense deletion migration](database/migrations/002_expense_deletion_timestamp.sql) as the schema owner in the `finbuddy` database on the target Neon branch. If the initial migration has already run, apply only the expense deletion migration before deploying the updated API. The `finbuddy_api` runtime role must already exist.
 2. Set `EXPO_PUBLIC_AUTH0_AUDIENCE` to the same Auth0 API identifier as FastAPI's `AUTH0_AUDIENCE`. Use the app's ignored `.env.local` for local builds and the `develop` and `prod` GitHub environments for releases. The audience is independent of the API base URL. If the API uses Per-app authorization, grant the FinBuddy native application User-Delegated Access in Auth0. Sign in again to replace credentials issued before the audience was configured. [Auth0 application access policies](https://auth0.com/docs/get-started/apis/api-access-policies-for-applications)
 3. In a development or alpha app with the audience configured, use **Settings → API connection** to verify that FastAPI accepts the signed-in user's access token. The backend API contract is available in its OpenAPI docs.
 

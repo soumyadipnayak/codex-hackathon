@@ -25,13 +25,16 @@ export type Expense = {
   currency: string;
 };
 
+export type CloudExpense = Expense & { updatedAt: string; deletedAt: string | null };
+export type StoredExpense = Expense & { cloudId: string | null; updatedAt: string | null };
+
 export type MonthlySpending = { month: string; amountMinor: number | null };
 type ExpenseHistoryItem =
-  | { type: 'expense'; id: string; expense: Expense }
+  | { type: 'expense'; id: string; expense: StoredExpense }
   | { type: 'monthly'; id: string; amountMinor: number };
 
 export function getExpenseSections(
-  expenses: readonly Expense[], monthlySpending: readonly MonthlySpending[], hasMore: boolean,
+  expenses: readonly StoredExpense[], monthlySpending: readonly MonthlySpending[], hasMore: boolean,
 ) {
   const months = new Map<string, ExpenseHistoryItem[]>();
   const oldestLoadedMonth = expenses.at(-1)?.occurredOn.slice(0, 7);
@@ -62,14 +65,23 @@ export function getLocalDate(now: Date) {
   return `${getLocalMonth(now)}-${String(now.getDate()).padStart(2, '0')}`;
 }
 
+export function expenseAmountInput(amountMinor: number, currency: string) {
+  const places = getMinorUnitPlaces(getMoneyFormatter(currency));
+  const digits = String(amountMinor).padStart(places + 1, '0');
+  return places === 0 ? digits : `${digits.slice(0, -places)}.${digits.slice(-places)}`;
+}
+
 export function getMonthBudget(
   month: string,
   saved: { budgetMonth: string; expectedMinor: number; currency?: string | null; monthlyIncomeMinor?: number | null },
 ): MonthlyBudget {
+  const income = saved.monthlyIncomeMinor;
+  // Round 7/10 in minor units without multiplying the full income first.
+  const incomeBudget = income == null ? null : Math.floor(income / 10) * 7 + Math.round((income % 10) * 7 / 10);
   return {
     month,
     currency: saved.currency ?? 'INR',
-    expectedMinor: saved.budgetMonth === month ? saved.expectedMinor : (saved.monthlyIncomeMinor ?? null),
+    expectedMinor: saved.budgetMonth === month ? saved.expectedMinor : incomeBudget,
   };
 }
 

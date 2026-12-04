@@ -19,7 +19,7 @@ router = APIRouter(prefix="/v1/me")
 logger = logging.getLogger(__name__)
 Subject = Annotated[str, Depends(require_subject)]
 expense_columns = sql.SQL(
-    "id, category_id, title, amount_minor, currency, occurred_on, created_at, updated_at"
+    "id, category_id, title, amount_minor, currency, occurred_on, created_at, updated_at, deleted_at"
 )
 
 
@@ -31,7 +31,7 @@ def connect_database(request: Request) -> Iterator[psycopg.Connection]:
             row_factory=dict_row,
         ) as connection:
             yield connection
-    except (psycopg.OperationalError, psycopg.errors.UndefinedTable) as error:
+    except (psycopg.OperationalError, psycopg.errors.UndefinedTable, psycopg.errors.UndefinedColumn) as error:
         logger.warning("Finance database unavailable (%s)", type(error).__name__)
         raise HTTPException(503, "Finance database is unavailable") from error
 
@@ -146,6 +146,7 @@ def list_expenses(
     limit: Annotated[int, Query(ge=1, le=100)] = 40,
     before_date: Annotated[date | None, Query(alias="beforeDate")] = None,
     before_id: Annotated[UUID | None, Query(alias="beforeId")] = None,
+    include_deleted: Annotated[bool, Query(alias="includeDeleted")] = False,
 ) -> ExpensePage:
     if (before_date is None) != (before_id is None):
         raise HTTPException(422, "Supply both beforeDate and beforeId")
@@ -155,6 +156,8 @@ def list_expenses(
     query = sql.SQL("""
         SELECT {} FROM finbuddy.expenses WHERE user_id = %s AND category_id <> 'monthly_expense'
     """).format(expense_columns)
+    if not include_deleted:
+        query += sql.SQL(" AND deleted_at IS NULL")
     parameters = [account["id"]]
     if before_date is not None:
         query += sql.SQL(" AND (occurred_on, id) < (%s, %s)")
@@ -186,7 +189,7 @@ def create_expense(
     if row is None:
         row = db.execute(sql.SQL("""
             SELECT {} FROM finbuddy.expenses WHERE user_id = %s AND id = %s
-            AND category_id <> 'monthly_expense'
+            AND category_id <> 'monthly_expense' AND deleted_at IS NULL
         """).format(expense_columns), (account["id"], payload.id)).fetchone()
         if row is None or any(row[key] != value for key, value in payload.model_dump().items()):
             raise HTTPException(409, "Expense ID is already in use")
@@ -199,10 +202,22 @@ def update_expense(
     expense_id: UUID, payload: ExpenseUpdate, request: Request, subject: Subject, db: Database,
 ) -> Expense:
     account = require_onboarded(read_account(db, identity(request, subject), lock=True))
-    changes = payload.model_dump(exclude_unset=True)
+    row = db.execute(sql.SQL("""
+        SELECT {} FROM finbuddy.expenses WHERE user_id = %s AND id = %s
+        AND category_id <> 'monthly_expense' AND deleted_at IS NULL
+    """).format(expense_columns), (account["id"], expense_id)).fetchone()
+    if row is None:
+        raise HTTPException(404, "Expense not found")
+
+    changes = payload.model_dump(exclude_unset=True, exclude={"expected_updated_at"})
+    if all(row[field] == value for field, value in changes.items()):
+        return Expense.model_validate(row)
+    if payload.expected_updated_at is not None and payload.expected_updated_at != row["updated_at"]:
+        raise HTTPException(409, "Expense has changed since it was loaded")
+
     assignments = sql.SQL(", ").join(sql.SQL("{} = %s").format(sql.Identifier(field)) for field in changes)
     row = db.execute(sql.SQL("""
-        UPDATE finbuddy.expenses SET {}, updated_at = now()
+        UPDATE finbuddy.expenses SET {}, updated_at = statement_timestamp()
         WHERE user_id = %s AND id = %s AND category_id <> 'monthly_expense' RETURNING {}
     """).format(assignments, expense_columns), (*changes.values(), account["id"], expense_id)).fetchone()
     if row is None:
@@ -210,14 +225,32 @@ def update_expense(
     return Expense.model_validate(row)
 
 
+def mark_expense_deleted(db: psycopg.Connection, account_id: UUID, expense_id: UUID) -> Expense:
+    row = db.execute(sql.SQL("""
+        UPDATE finbuddy.expenses SET deleted_at = statement_timestamp(), updated_at = statement_timestamp()
+        WHERE user_id = %s AND id = %s AND category_id <> 'monthly_expense' AND deleted_at IS NULL
+        RETURNING {}
+    """).format(expense_columns), (account_id, expense_id)).fetchone()
+    if row is None:
+        row = db.execute(sql.SQL("""
+            SELECT {} FROM finbuddy.expenses WHERE user_id = %s AND id = %s
+            AND category_id <> 'monthly_expense'
+        """).format(expense_columns), (account_id, expense_id)).fetchone()
+    if row is None:
+        raise HTTPException(404, "Expense not found")
+    return Expense.model_validate(row)
+
+
+@router.put("/expenses/{expense_id}/deletion")
+def delete_expense_with_timestamp(expense_id: UUID, request: Request, subject: Subject, db: Database) -> Expense:
+    account = require_onboarded(read_account(db, identity(request, subject), lock=True))
+    return mark_expense_deleted(db, account["id"], expense_id)
+
+
 @router.delete("/expenses/{expense_id}", status_code=204)
 def delete_expense(expense_id: UUID, request: Request, subject: Subject, db: Database) -> Response:
     account = require_onboarded(read_account(db, identity(request, subject), lock=True))
-    deleted = db.execute("""
-        DELETE FROM finbuddy.expenses WHERE user_id = %s AND id = %s AND category_id <> 'monthly_expense'
-    """, (account["id"], expense_id))
-    if not deleted.rowcount:
-        raise HTTPException(404, "Expense not found")
+    mark_expense_deleted(db, account["id"], expense_id)
     return Response(status_code=204)
 
 

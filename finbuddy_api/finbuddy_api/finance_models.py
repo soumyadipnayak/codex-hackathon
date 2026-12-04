@@ -2,7 +2,7 @@ from datetime import date, datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StringConstraints, model_validator
 from pydantic.alias_generators import to_camel
 
 
@@ -66,6 +66,7 @@ class ExpenseInput(ApiModel):
 class Expense(ExpenseInput):
     created_at: datetime
     updated_at: datetime
+    deleted_at: datetime | None = None
 
 
 class ExpenseUpdate(ApiModel):
@@ -73,10 +74,11 @@ class ExpenseUpdate(ApiModel):
     title: Title | None = None
     amount_minor: ExpenseAmount | None = None
     occurred_on: date | None = None
+    expected_updated_at: AwareDatetime | None = None
 
     @model_validator(mode="after")
     def validate_changes(self):
-        changes = self.model_dump(exclude_unset=True)
+        changes = self.model_dump(exclude_unset=True, exclude={"expected_updated_at"})
         if not changes or any(value is None for value in changes.values()):
             raise ValueError("Supply at least one expense field and omit unchanged fields")
         return self

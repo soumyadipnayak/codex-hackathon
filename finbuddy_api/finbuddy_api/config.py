@@ -1,17 +1,8 @@
 from pydantic import AnyHttpUrl, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-ENV_FILE_CONFIG = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
-
-
-class ApiDocsSettings(BaseSettings):
-    model_config = ENV_FILE_CONFIG
-
-    finbuddy_local_docs: bool = False
-
-
 class Settings(BaseSettings):
-    model_config = ENV_FILE_CONFIG
+    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
     auth0_issuer: AnyHttpUrl
     auth0_audience: str

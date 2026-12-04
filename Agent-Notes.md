@@ -548,3 +548,22 @@ Built-in ImageGen prompt used for the artwork.
 
 - Set the Swagger UI and ReDoc URLs explicitly using the same local-only condition as the OpenAPI schema. Verified all three routes and the OAuth redirect return 404 in simulated Render and 200 with local opt-in. The health endpoint returned 200 in every case.
 - Eight API tests and Git whitespace checks passed. Five PostgreSQL tests were skipped because no disposable database was configured. The change was verified locally.
+
+## 2026-12-04 18:38 UTC
+
+- Replaced the Render check and local docs opt-in with a process environment toggle. `/docs`, `/redoc`, and `/openapi.json` are enabled by default and disabled when `ENV=production`. Removed the old flag from the local environment and example and updated the README. The production service needs `ENV=production` set before deployment.
+- Verified all three docs routes and the Swagger OAuth redirect return 200 with `ENV` unset or set to `development` and 404 with `ENV=production`. `/health` returned 200 in all three cases. Eight API tests and Git whitespace checks passed. Five PostgreSQL tests were skipped because no disposable test database was configured. No hosted deployment was run.
+
+## 2026-12-04 18:39 UTC
+
+- Changed Swagger UI, ReDoc, and OpenAPI to require `ENV=local` in the API process environment. Updated the README with the PowerShell setup.
+- Verified the docs routes and Swagger OAuth redirect return 200 for `local` and 404 for unset, empty, `development`, and `production`. `/health` returned 200 in each case. Eight API tests and Git whitespace checks passed. Five PostgreSQL tests were skipped because no disposable test database was configured.
+
+## 2026-12-04 18:40 UTC
+
+- Recorded the PowerShell `ENV=local` step for future local API runs and tests in `AGENTS.md`. Git whitespace checks passed.
+
+## 2026-12-04 18:44 UTC
+
+- Reproduced the reported `get_logger()` TypeError on `/health` with FastAPI 0.165.1 and an isolated OpenTelemetry API 1.46.0 install. FastAPI passes optional logger arguments positionally, and OpenTelemetry made them keyword-only. Added an `opentelemetry-api<1.46` dependency bound to keep API installs compatible. [FastAPI call site](https://github.com/fastapi/fastapi/blob/0.165.1/fastapi/telemetry/_asgi.py) [OpenTelemetry signature change](https://github.com/open-telemetry/opentelemetry-python/pull/5934)
+- Verified dependency resolution and package consistency with OpenTelemetry API 1.45.3. `/health` returned 200 in both modes, and the docs returned 200 with `ENV=local` and 404 with `ENV=production`. Eight API tests and Git whitespace checks passed. Five PostgreSQL tests were skipped because no disposable test database was configured. No hosted deployment was run.

@@ -562,3 +562,8 @@ Built-in ImageGen prompt used for the artwork.
 ## 2026-12-04 18:40 UTC
 
 - Recorded the PowerShell `ENV=local` step for future local API runs and tests in `AGENTS.md`. Git whitespace checks passed.
+
+## 2026-12-04 18:44 UTC
+
+- Reproduced the reported `get_logger()` TypeError on `/health` with FastAPI 0.165.1 and an isolated OpenTelemetry API 1.46.0 install. FastAPI passes optional logger arguments positionally, and OpenTelemetry made them keyword-only. Added an `opentelemetry-api<1.46` dependency bound to keep API installs compatible. [FastAPI call site](https://github.com/fastapi/fastapi/blob/0.165.1/fastapi/telemetry/_asgi.py) [OpenTelemetry signature change](https://github.com/open-telemetry/opentelemetry-python/pull/5934)
+- Verified dependency resolution and package consistency with OpenTelemetry API 1.45.3. `/health` returned 200 in both modes, and the docs returned 200 with `ENV=local` and 404 with `ENV=production`. Eight API tests and Git whitespace checks passed. Five PostgreSQL tests were skipped because no disposable test database was configured. No hosted deployment was run.

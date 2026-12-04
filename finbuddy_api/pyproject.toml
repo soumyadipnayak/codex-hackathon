@@ -8,6 +8,8 @@ version = "0.1.0"
 requires-python = ">=3.12"
 dependencies = [
     "fastapi",
+    # FastAPI 0.165.1 passes logger options positionally. OpenTelemetry 1.46 makes them keyword-only.
+    "opentelemetry-api<1.46",
     "psycopg[binary]",
     "pydantic-settings",
     "pyjwt[crypto]",

@@ -63,23 +63,12 @@ jobs:
         with:
           node-version: '22'
           package-manager-cache: false
-          cache: npm
-          cache-dependency-path: finbuddy/package-lock.json
 
       - name: Set up Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
-
-      - name: Cache Gradle dependencies
-        uses: gradle/actions/setup-gradle@v6
-        with:
-          cache-provider: basic
-          cache-read-only: ${{ github.ref != 'refs/heads/main' && github.ref != 'refs/heads/develop' }}
-          gradle-home-cache-includes: |
-            caches/modules-2
-            wrapper/dists
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3

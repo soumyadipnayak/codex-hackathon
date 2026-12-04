@@ -527,3 +527,8 @@ Built-in ImageGen prompt used for the artwork.
 - Marked every Goal 7a checklist item complete per the maintainer's request after they reported the test successful. The production PostgreSQL authenticated check was not independently repeated during this documentation task.
 - Rewrote `changelog.md` in plain, user-facing language to cover refresh, monthly income, expenses and offline sync, onboarding, account deletion, budget behavior, limitations, and installation.
 - `git diff --check` passed. Expo lint and TypeScript had passed for the preceding app change; no additional on-device verification was performed during this documentation update.
+
+## 2026-12-04 15:34 UTC
+
+- Removed the explicit npm download cache and Gradle wrapper/dependency cache from the Android release workflow. Retained the existing `package-manager-cache: false` setting so setup-node does not enable its automatic package-manager cache.
+- The workflow YAML parsed successfully with `js-yaml`, and `git diff --check` passed.

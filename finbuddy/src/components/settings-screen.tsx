@@ -34,6 +34,7 @@ const apiStatus = {
 export function SettingsScreen() {
   const colors = useBrandPalette();
   const router = useRouter();
+  const appVersion = __DEV__ ? 'local' : nativeApplicationVersion;
   const signOut = useSignOut();
   const { getCredentials, user } = useAuth0();
   const [connection, setConnection] = useState<keyof typeof apiStatus>('idle');
@@ -128,8 +129,8 @@ export function SettingsScreen() {
             </Text>
           )}
         </View>
-        {Platform.OS === 'android' && nativeApplicationVersion && (
-          <Text style={[styles.version, { color: colors.secondary }]}>Version {nativeApplicationVersion}</Text>
+        {Platform.OS === 'android' && appVersion && (
+          <Text style={[styles.version, { color: colors.secondary }]}>Version {appVersion}</Text>
         )}
       </ScrollView>
     </SafeAreaView>

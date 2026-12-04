@@ -58,13 +58,18 @@ export function getLocalMonth(now: Date) {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
 }
 
+export function getLocalDate(now: Date) {
+  return `${getLocalMonth(now)}-${String(now.getDate()).padStart(2, '0')}`;
+}
+
 export function getMonthBudget(
-  month: string, saved: { budgetMonth: string; expectedMinor: number; currency?: string | null },
+  month: string,
+  saved: { budgetMonth: string; expectedMinor: number; currency?: string | null; monthlyIncomeMinor?: number | null },
 ): MonthlyBudget {
   return {
     month,
     currency: saved.currency ?? 'INR',
-    expectedMinor: saved.budgetMonth === month ? saved.expectedMinor : null,
+    expectedMinor: saved.budgetMonth === month ? saved.expectedMinor : (saved.monthlyIncomeMinor ?? null),
   };
 }
 
@@ -92,13 +97,32 @@ const moneyFormatters = new Map<string, Intl.NumberFormat>();
 const date = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 const month = new Intl.DateTimeFormat('en-IN', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 
-export function formatMoney(amountMinor: number, currency = 'INR') {
+function getMoneyFormatter(currency: string) {
   let formatter = moneyFormatters.get(currency);
   if (!formatter) {
     formatter = new Intl.NumberFormat('en-IN', { style: 'currency', currency });
     moneyFormatters.set(currency, formatter);
   }
-  const fractionDigits = formatter.resolvedOptions().maximumFractionDigits ?? 2;
+  return formatter;
+}
+
+function getMinorUnitPlaces(formatter: Intl.NumberFormat) {
+  return formatter.resolvedOptions().maximumFractionDigits ?? 2;
+}
+
+export function parseMoneyInput(input: string, currency = 'INR') {
+  const value = input.trim();
+  if (!/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(value)) return null;
+  const [whole, fraction = ''] = value.split('.');
+  const places = getMinorUnitPlaces(getMoneyFormatter(currency));
+  if (fraction.length > places || (places === 0 && value.includes('.'))) return null;
+  const amount = Number(whole) * (10 ** places) + Number(fraction.padEnd(places, '0'));
+  return Number.isSafeInteger(amount) ? amount : null;
+}
+
+export function formatMoney(amountMinor: number, currency = 'INR') {
+  const formatter = getMoneyFormatter(currency);
+  const fractionDigits = getMinorUnitPlaces(formatter);
   return formatter.format(amountMinor / (10 ** fractionDigits)).replace(/\.0+$/, '');
 }
 

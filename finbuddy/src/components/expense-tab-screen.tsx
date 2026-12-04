@@ -1,4 +1,5 @@
 import { FontAwesomeFreeSolid } from '@react-native-vector-icons/fontawesome-free-solid';
+import { useRouter } from 'expo-router';
 import type { PropsWithChildren } from 'react';
 import { Platform, Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -27,6 +28,7 @@ export const expenseTabContent = styles.content;
 
 export function ExpenseTabScreen({ children }: PropsWithChildren) {
   const colors = useBrandPalette();
+  const router = useRouter();
 
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={[styles.screen, { backgroundColor: colors.background }]}>
@@ -35,9 +37,8 @@ export function ExpenseTabScreen({ children }: PropsWithChildren) {
           {children}
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Add expense, coming soon"
-            accessibilityState={{ disabled: true }}
-            disabled
+            accessibilityLabel="Add expense"
+            onPress={() => router.navigate('/add-expense')}
             style={[styles.addExpense, { backgroundColor: colors.softGreen, borderColor: colors.border }]}>
             <FontAwesomeFreeSolid name="plus" size={23} color={colors.ink} accessible={false} />
           </Pressable>

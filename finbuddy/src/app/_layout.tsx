@@ -9,7 +9,7 @@ import { AnimatedSplashOverlay } from '@/components/animated-icon';
 import { AuthScreen } from '@/components/auth-screen';
 import type { AccountProfile } from '@/finance/database';
 import { FinanceStatus } from '@/finance/finance-provider';
-import { OnboardingContext, useFinanceSession } from '@/finance/finance-session';
+import { FinanceActionsContext, useFinanceSession } from '@/finance/finance-session';
 
 void SplashScreen.preventAutoHideAsync();
 
@@ -64,7 +64,7 @@ function ProtectedRoutes() {
 }
 
 function SignedInRoutes({ account }: { account: AccountProfile }) {
-  const { state, retry, submitOnboarding } = useFinanceSession(account);
+  const { state, retry, actions } = useFinanceSession(account);
   if (state.status === 'syncing' || state.status === 'error') {
     return <FinanceStatus
       message={state.status === 'error' ? state.message : 'Syncing your FinBuddy account…'}
@@ -73,9 +73,9 @@ function SignedInRoutes({ account }: { account: AccountProfile }) {
     />;
   }
   return (
-    <OnboardingContext.Provider value={submitOnboarding}>
+    <FinanceActionsContext.Provider value={actions}>
       <AccountRoutes status={state.status} />
-    </OnboardingContext.Provider>
+    </FinanceActionsContext.Provider>
   );
 }
 
@@ -91,6 +91,7 @@ function AccountRoutes({ status }: { status: 'signed-out' | 'onboarding' | 'read
       <Stack.Protected guard={status === 'ready'}>
         <Stack.Screen name="(app)" />
         <Stack.Screen name="settings" options={{ title: 'Settings' }} />
+        <Stack.Screen name="add-expense" options={{ presentation: 'modal', title: 'Add expense' }} />
       </Stack.Protected>
     </Stack>
   );

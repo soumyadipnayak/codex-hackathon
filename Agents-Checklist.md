@@ -42,8 +42,9 @@ Planned on 2026-12-03. Work will proceed step by step as requested.
 
 ## 7. Add expense modal
 
-- [ ] Add a disabled file-drop field above the manual form. Invoice and bank statement scanning is deferred until after the MVP.
-- [ ] Add a manual expense form with category, description, amount, and date.
+- [x] Add a disabled receipt upload field above the manual form. Invoice and bank statement scanning is deferred until after the MVP.
+- [x] Add a manual expense form with category, description, amount, and a date picker. Save through FastAPI and refresh Home and Expenses from SQLite.
+- [x] Use the user's saved monthly income as the expected expenses until a monthly model forecast is available.
 
 ## 8. Profile and data deletion
 

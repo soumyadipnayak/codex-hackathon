@@ -12,6 +12,7 @@ export type AccountProfile = { id: string; name: string | null; email: string | 
 type StoredAccount = AccountProfile & {
   budgetMonth: string;
   expectedMinor: number;
+  monthlyIncomeMinor: number | null;
   currency: string | null;
   monthlySpendingJson: string;
 };
@@ -113,7 +114,7 @@ export async function readFinanceAccount(db: SQLiteDatabase, account: AccountPro
   const [user, categories, recentExpenses] = await Promise.all([
     db.getFirstAsync<StoredAccount>(`
       SELECT id, name, email, picture, budget_month AS budgetMonth, expected_minor AS expectedMinor,
-             currency, monthly_spending_json AS monthlySpendingJson
+             currency, monthly_income_minor AS monthlyIncomeMinor, monthly_spending_json AS monthlySpendingJson
       FROM users WHERE id = ?
     `, account.id),
     db.getAllAsync<CategoryRow>('SELECT id, label, icon, color, ink FROM categories'),
@@ -218,4 +219,29 @@ export async function writeCloudFinanceSnapshot(
 
 export function saveCloudFinanceSnapshot(account: AccountProfile, snapshot: FinanceSnapshot, signal: AbortSignal) {
   return runAccountWork((db) => writeCloudFinanceSnapshot(db, account, snapshot, signal));
+}
+
+export function createExpenseId() {
+  return runAccountWork(async (db) => {
+    const result = await db.getFirstAsync<{ id: string }>(`
+      SELECT lower(hex(randomblob(4)) || '-' || hex(randomblob(2)) || '-4' ||
+        substr(hex(randomblob(2)), 2) || '-' || substr('89ab', (random() & 3) + 1, 1) ||
+        substr(hex(randomblob(2)), 2) || '-' || hex(randomblob(6))) AS id
+    `);
+    if (!result) throw new Error('Expense ID is unavailable');
+    return result.id;
+  });
+}
+
+export function saveCloudExpense(userId: string, expense: Expense, signal: AbortSignal) {
+  return runAccountWork(async (db) => {
+    if (signal.aborted) throw new Error('Expense save was cancelled');
+    await db.runAsync(`
+      INSERT INTO expenses (user_id, cloud_id, title, category_id, amount_minor, occurred_on, currency)
+      VALUES (?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(user_id, cloud_id) WHERE cloud_id IS NOT NULL DO UPDATE SET
+        title = excluded.title, category_id = excluded.category_id, amount_minor = excluded.amount_minor,
+        occurred_on = excluded.occurred_on, currency = excluded.currency
+    `, userId, expense.id, expense.title, expense.category, expense.amountMinor, expense.occurredOn, expense.currency);
+  });
 }

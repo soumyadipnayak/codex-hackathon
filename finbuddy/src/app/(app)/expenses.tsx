@@ -4,10 +4,16 @@ import { ExpenseRow, MonthlyExpenseRow } from '@/components/expense-row';
 import { ExpenseTabScreen, expenseTabContent } from '@/components/expense-tab-screen';
 import { formatBudgetMonth, formatMoney, getExpenseSections } from '@/finance/expenses';
 import { useFinance } from '@/finance/finance-provider';
+import { useFinanceActions } from '@/finance/finance-session';
 import { useExpenseHistory } from '@/finance/use-expense-history';
 import { useBrandPalette } from '@/hooks/use-brand-palette';
 
 export default function ExpensesScreen() {
+  const { expenseRevision } = useFinanceActions();
+  return <ExpenseHistory key={expenseRevision} />;
+}
+
+function ExpenseHistory() {
   const colors = useBrandPalette();
   const { user, budget, summary, monthlySpending } = useFinance();
   const { expenses, status, hasMore, loadNext } = useExpenseHistory(user.id);

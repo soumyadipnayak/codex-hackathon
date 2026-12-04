@@ -17,6 +17,9 @@ type AccountState = {
   userCategory: string | null;
 };
 export type FinanceSnapshot = AccountState & { expenses: Expense[] };
+type FinanceMutation =
+  | { method: 'PUT'; payload: OnboardingInput }
+  | { method: 'POST'; payload: Omit<Expense, 'category'> & { categoryId: ExpenseCategory } };
 
 export class FinanceApiError extends Error {
   constructor(public readonly status: number) {
@@ -28,7 +31,7 @@ async function requestFinance(
   path: `/v1/me/${string}`,
   token: string,
   signal: AbortSignal,
-  payload?: OnboardingInput,
+  mutation?: FinanceMutation,
 ): Promise<unknown> {
   const controller = new AbortController();
   const abort = () => controller.abort();
@@ -38,13 +41,13 @@ async function requestFinance(
   const deadline = setTimeout(abort, 55_000);
   try {
     const response = await requestApi(path, {
-      method: payload ? 'PUT' : 'GET',
+      method: mutation?.method ?? 'GET',
       headers: {
         Accept: 'application/json',
         Authorization: `Bearer ${token}`,
-        ...(payload ? { 'Content-Type': 'application/json' } : {}),
+        ...(mutation ? { 'Content-Type': 'application/json' } : {}),
       },
-      body: payload && JSON.stringify(payload),
+      body: mutation && JSON.stringify(mutation.payload),
       signal: controller.signal,
     });
     if (!response.ok) throw new FinanceApiError(response.status);
@@ -132,9 +135,19 @@ export async function downloadFinanceSnapshot(
   accessToken: string, signal: AbortSignal, onboarding?: OnboardingInput,
 ): Promise<FinanceSnapshot> {
   const state = readAccountState(onboarding
-    ? await requestFinance('/v1/me/onboarding', accessToken, signal, onboarding)
+    ? await requestFinance('/v1/me/onboarding', accessToken, signal, { method: 'PUT', payload: onboarding })
     : await requestFinance('/v1/me/bootstrap', accessToken, signal));
   if (onboarding && !state.onboardingComplete) throw new Error('Onboarding was not confirmed');
   const expenses = state.onboardingComplete ? await downloadExpenses(accessToken, signal) : [];
   return { ...state, expenses };
+}
+
+export async function createFinanceExpense(expense: Expense, accessToken: string, signal: AbortSignal) {
+  const { category, ...fields } = expense;
+  const saved = readExpense(await requestFinance('/v1/me/expenses', accessToken, signal, {
+    method: 'POST',
+    payload: { ...fields, categoryId: category },
+  }));
+  if (saved.id !== expense.id) throw new Error('Expense response has an unexpected ID');
+  return saved;
 }

@@ -5,10 +5,10 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useSignOut } from '@/auth/use-sign-out';
-import { formatBudgetMonth } from '@/finance/expenses';
-import { financeErrorMessage, useSubmitOnboarding } from '@/finance/finance-session';
+import { formatBudgetMonth, parseMoneyInput } from '@/finance/expenses';
+import { financeErrorMessage, useFinanceActions } from '@/finance/finance-session';
 import {
-  onboardingCurrency, parseOnboardingAmount, previousSpendingMonths,
+  onboardingCurrency, previousSpendingMonths,
 } from '@/finance/onboarding';
 import { useBrandPalette } from '@/hooks/use-brand-palette';
 
@@ -16,7 +16,7 @@ import { SignOutButton } from './sign-out-button';
 
 export function OnboardingScreen() {
   const colors = useBrandPalette();
-  const submit = useSubmitOnboarding();
+  const { submitOnboarding } = useFinanceActions();
   const signOut = useSignOut();
   const [months] = useState(() => previousSpendingMonths(new Date()));
   const [timeZone] = useState(() => Intl.DateTimeFormat().resolvedOptions().timeZone);
@@ -28,14 +28,14 @@ export function OnboardingScreen() {
 
   async function save() {
     if (saving.current) return;
-    const monthlyIncomeMinor = parseOnboardingAmount(income);
+    const monthlyIncomeMinor = parseMoneyInput(income, onboardingCurrency);
     if (monthlyIncomeMinor === null) {
       setError('Enter a valid monthly income. Enter 0 if you have no income.');
       return;
     }
     const monthlySpending = months.map((month) => ({
       month,
-      amountMinor: parseOnboardingAmount(spending[month] ?? ''),
+      amountMinor: parseMoneyInput(spending[month] ?? '', onboardingCurrency),
     }));
     if (monthlySpending.some(({ month, amountMinor }) => spending[month]?.trim() && amountMinor === null)) {
       setError('Enter a valid amount for each filled month, with up to two decimal places.');
@@ -50,7 +50,7 @@ export function OnboardingScreen() {
     setPending(true);
     setError(undefined);
     try {
-      await submit({ monthlyIncomeMinor, monthlySpending, currency: onboardingCurrency, timeZone });
+      await submitOnboarding({ monthlyIncomeMinor, monthlySpending, currency: onboardingCurrency, timeZone });
     } catch (cause) {
       setError(financeErrorMessage(cause, 'FinBuddy couldn’t finish setup. Try again with the same amounts.'));
     } finally {

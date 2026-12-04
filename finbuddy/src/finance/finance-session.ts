@@ -1,25 +1,35 @@
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 
-import { downloadFinanceSnapshot, FinanceApiError, type OnboardingInput } from '@/api/finance';
+import { createFinanceExpense, downloadFinanceSnapshot, FinanceApiError, type OnboardingInput } from '@/api/finance';
 import { authApiAudience } from '@/auth/config';
 import { useAuth0 } from '@/auth/sdk';
 
-import { saveCloudFinanceSnapshot, type AccountProfile } from './database';
+import { saveCloudExpense, saveCloudFinanceSnapshot, type AccountProfile } from './database';
+import type { Expense } from './expenses';
 
-type SessionState = { status: 'syncing' | 'onboarding' | 'ready' } | { status: 'error'; message: string };
-type SubmitOnboarding = (input: OnboardingInput) => Promise<void>;
-export const OnboardingContext = createContext<SubmitOnboarding | null>(null);
+type SessionState =
+  | { status: 'syncing' | 'onboarding' }
+  | { status: 'ready'; currency: string }
+  | { status: 'error'; message: string };
+type FinanceActions = {
+  currency: string | null;
+  expenseRevision: number;
+  submitOnboarding: (input: OnboardingInput) => Promise<void>;
+  submitExpense: (expense: Expense) => Promise<void>;
+};
+export const FinanceActionsContext = createContext<FinanceActions | null>(null);
 
-export function useSubmitOnboarding() {
-  const submit = useContext(OnboardingContext);
-  if (!submit) throw new Error('Onboarding requires a finance session');
-  return submit;
+export function useFinanceActions() {
+  const actions = useContext(FinanceActionsContext);
+  if (!actions) throw new Error('Finance actions require a finance session');
+  return actions;
 }
 
 export function useFinanceSession(account: AccountProfile) {
   const { getCredentials } = useAuth0();
   const [state, setState] = useState<SessionState>({ status: 'syncing' });
   const [attempt, setAttempt] = useState(0);
+  const [expenseRevision, setExpenseRevision] = useState(0);
   const session = useRef<AbortController | null>(null);
   const { id, name, email, picture } = account;
 
@@ -31,7 +41,10 @@ export function useFinanceSession(account: AccountProfile) {
       const token = await financeAccessToken(getCredentials);
       const snapshot = await downloadFinanceSnapshot(token, signal);
       const onboarded = await saveCloudFinanceSnapshot({ id, name, email, picture }, snapshot, signal);
-      if (!signal.aborted) setState({ status: onboarded ? 'ready' : 'onboarding' });
+      if (onboarded && !snapshot.currency) throw new Error('Account currency is missing');
+      if (!signal.aborted) setState(onboarded && snapshot.currency
+        ? { status: 'ready', currency: snapshot.currency }
+        : { status: 'onboarding' });
     }
     void load().catch((error: unknown) => {
       if (!signal.aborted) setState({
@@ -47,7 +60,19 @@ export function useFinanceSession(account: AccountProfile) {
     const token = await financeAccessToken(getCredentials);
     const snapshot = await downloadFinanceSnapshot(token, signal, input);
     const onboarded = await saveCloudFinanceSnapshot(account, snapshot, signal);
-    if (onboarded && !signal.aborted) setState({ status: 'ready' });
+    if (onboarded && snapshot.currency && !signal.aborted) {
+      setState({ status: 'ready', currency: snapshot.currency });
+    }
+  }
+
+  async function submitExpense(expense: Expense) {
+    const signal = session.current?.signal;
+    if (state.status !== 'ready' || !signal || signal.aborted) throw new Error('Finance session is unavailable');
+    const token = await financeAccessToken(getCredentials);
+    const saved = await createFinanceExpense(expense, token, signal);
+    await saveCloudExpense(id, saved, signal);
+    if (signal.aborted) throw new Error('Expense save was cancelled');
+    setExpenseRevision((previous) => previous + 1);
   }
 
   function retry() {
@@ -55,7 +80,13 @@ export function useFinanceSession(account: AccountProfile) {
     setAttempt((previous) => previous + 1);
   }
 
-  return { state, retry, submitOnboarding };
+  const actions: FinanceActions = {
+    currency: state.status === 'ready' ? state.currency : null,
+    expenseRevision,
+    submitOnboarding,
+    submitExpense,
+  };
+  return { state, retry, actions };
 }
 
 async function financeAccessToken(getCredentials: ReturnType<typeof useAuth0>['getCredentials']) {

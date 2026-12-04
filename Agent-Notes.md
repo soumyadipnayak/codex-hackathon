@@ -401,3 +401,8 @@ Built-in ImageGen prompt used for the artwork.
 - Home uses saved monthly income as expected expenses when no forecast exists for the displayed month. Android Settings displays Version local for a local development session. Alpha and production continue reading the native application version.
 - Verified on the Samsung SM-A505F using the disposable PostgreSQL database. Blank form validation worked, repeated save taps produced one current-month row, and the selected date from the previous month saved under the correct heading without changing the current-month total. Confirmed the temporary income target, the picker's cancel behavior, and the Version local label. Restored the normal local API connection. No test expenses were sent to Neon. [Expo UI date picker](https://docs.expo.dev/versions/v58.0.0/sdk/ui/drop-in-replacements/datetimepicker/)
 - Expo lint, TypeScript, all ten backend tests, targeted money, date, SQLite, and API tests, and Git whitespace checks passed. iOS date picker behavior was typechecked. No deployment ran.
+
+
+## 2026-12-04 08:45 UTC
+
+- Moved the database migrations directory out of the API folder to resolve a Render deployment failure caused by setuptools discovering multiple top-level packages in a flat layout: `Multiple top-level packages discovered in a flat-layout: ['migrations', 'finbuddy_api']`.

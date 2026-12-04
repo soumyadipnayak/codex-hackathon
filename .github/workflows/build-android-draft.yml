@@ -79,6 +79,7 @@ jobs:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
           EXPO_PUBLIC_AUTH0_DOMAIN: ${{ vars.EXPO_PUBLIC_AUTH0_DOMAIN }}
           EXPO_PUBLIC_AUTH0_CLIENT_ID: ${{ vars.EXPO_PUBLIC_AUTH0_CLIENT_ID }}
+          EXPO_PUBLIC_AUTH0_AUDIENCE: ${{ vars.EXPO_PUBLIC_AUTH0_AUDIENCE }}
           EXPO_PUBLIC_API_URL: ${{ vars.EXPO_PUBLIC_API_URL }}
           FINBUDDY_EAS_OWNER: ${{ vars.FINBUDDY_EAS_OWNER }}
           FINBUDDY_EAS_PROJECT_ID: ${{ vars.FINBUDDY_EAS_PROJECT_ID }}
@@ -107,6 +108,7 @@ jobs:
             ...profile.env,
             EXPO_PUBLIC_AUTH0_DOMAIN: domain,
             EXPO_PUBLIC_AUTH0_CLIENT_ID: process.env.EXPO_PUBLIC_AUTH0_CLIENT_ID.trim(),
+            EXPO_PUBLIC_AUTH0_AUDIENCE: process.env.EXPO_PUBLIC_AUTH0_AUDIENCE.trim(),
             EXPO_PUBLIC_API_URL: process.env.EXPO_PUBLIC_API_URL.trim(),
             FINBUDDY_EAS_OWNER: process.env.FINBUDDY_EAS_OWNER.trim(),
             FINBUDDY_EAS_PROJECT_ID: process.env.FINBUDDY_EAS_PROJECT_ID.trim(),

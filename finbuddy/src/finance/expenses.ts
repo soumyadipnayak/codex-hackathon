@@ -25,6 +25,32 @@ export type Expense = {
   currency: string;
 };
 
+export type MonthlySpending = { month: string; amountMinor: number | null };
+type ExpenseHistoryItem =
+  | { type: 'expense'; id: string; expense: Expense }
+  | { type: 'monthly'; id: string; amountMinor: number };
+
+export function getExpenseSections(
+  expenses: readonly Expense[], monthlySpending: readonly MonthlySpending[], hasMore: boolean,
+) {
+  const months = new Map<string, ExpenseHistoryItem[]>();
+  const oldestLoadedMonth = expenses.at(-1)?.occurredOn.slice(0, 7);
+  for (const { month, amountMinor } of monthlySpending) {
+    const period = month.slice(0, 7);
+    if (amountMinor === null || (hasMore && (!oldestLoadedMonth || period < oldestLoadedMonth))) continue;
+    months.set(period, [{ type: 'monthly', id: `monthly-${period}`, amountMinor }]);
+  }
+  for (const expense of expenses) {
+    const month = expense.occurredOn.slice(0, 7);
+    const items = months.get(month) ?? [];
+    items.push({ type: 'expense', id: expense.id, expense });
+    months.set(month, items);
+  }
+  return [...months.entries()]
+    .sort(([first], [second]) => second.localeCompare(first))
+    .map(([month, data]) => ({ key: month, month, data }));
+}
+
 export type MonthlyBudget = { month: string; expectedMinor: number | null; currency: string };
 export type CategorySpending = { id: ExpenseCategory; amountMinor: number };
 
@@ -32,11 +58,18 @@ export function getLocalMonth(now: Date) {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
 }
 
-export function getMonthBudget(month: string, saved: { budgetMonth: string; expectedMinor: number }): MonthlyBudget {
+export function getLocalDate(now: Date) {
+  return `${getLocalMonth(now)}-${String(now.getDate()).padStart(2, '0')}`;
+}
+
+export function getMonthBudget(
+  month: string,
+  saved: { budgetMonth: string; expectedMinor: number; currency?: string | null; monthlyIncomeMinor?: number | null },
+): MonthlyBudget {
   return {
     month,
-    currency: 'INR',
-    expectedMinor: saved.budgetMonth === month ? saved.expectedMinor : null,
+    currency: saved.currency ?? 'INR',
+    expectedMinor: saved.budgetMonth === month ? saved.expectedMinor : (saved.monthlyIncomeMinor ?? null),
   };
 }
 
@@ -60,12 +93,37 @@ export function getGreeting(hour: number) {
   return 'Good Night';
 }
 
-const money = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' });
+const moneyFormatters = new Map<string, Intl.NumberFormat>();
 const date = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 const month = new Intl.DateTimeFormat('en-IN', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 
-export function formatMoney(amountMinor: number) {
-  return money.format(amountMinor / 100).replace(/\.00$/, '');
+function getMoneyFormatter(currency: string) {
+  let formatter = moneyFormatters.get(currency);
+  if (!formatter) {
+    formatter = new Intl.NumberFormat('en-IN', { style: 'currency', currency });
+    moneyFormatters.set(currency, formatter);
+  }
+  return formatter;
+}
+
+function getMinorUnitPlaces(formatter: Intl.NumberFormat) {
+  return formatter.resolvedOptions().maximumFractionDigits ?? 2;
+}
+
+export function parseMoneyInput(input: string, currency = 'INR') {
+  const value = input.trim();
+  if (!/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(value)) return null;
+  const [whole, fraction = ''] = value.split('.');
+  const places = getMinorUnitPlaces(getMoneyFormatter(currency));
+  if (fraction.length > places || (places === 0 && value.includes('.'))) return null;
+  const amount = Number(whole) * (10 ** places) + Number(fraction.padEnd(places, '0'));
+  return Number.isSafeInteger(amount) ? amount : null;
+}
+
+export function formatMoney(amountMinor: number, currency = 'INR') {
+  const formatter = getMoneyFormatter(currency);
+  const fractionDigits = getMinorUnitPlaces(formatter);
+  return formatter.format(amountMinor / (10 ** fractionDigits)).replace(/\.0+$/, '');
 }
 
 export function formatExpenseDate(occurredOn: string) {

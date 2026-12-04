@@ -9,6 +9,7 @@ import { useLocalClock } from '@/hooks/use-local-clock';
 
 import { loadFinanceAccount, type AccountProfile } from './database';
 import { getLocalMonth } from './expenses';
+import { useFinanceActions } from './finance-session';
 
 type FinanceData = Awaited<ReturnType<typeof loadFinanceAccount>>;
 type LoadState = { status: 'loading' | 'error' } | { status: 'ready'; data: FinanceData };
@@ -17,6 +18,7 @@ const FinanceContext = createContext<FinanceData | null>(null);
 export function FinanceProvider({ account, children }: PropsWithChildren<{ account: AccountProfile }>) {
   const { id, name, email, picture } = account;
   const month = getLocalMonth(useLocalClock());
+  const { expenseRevision } = useFinanceActions();
   const [state, setState] = useState<LoadState>({ status: 'loading' });
   const [attempt, setAttempt] = useState(0);
 
@@ -27,13 +29,17 @@ export function FinanceProvider({ account, children }: PropsWithChildren<{ accou
       () => { if (current) setState({ status: 'error' }); },
     );
     return () => { current = false; };
-  }, [id, name, email, picture, month, attempt]);
+  }, [id, name, email, picture, month, attempt, expenseRevision]);
 
   if (state.status !== 'ready' || state.data.budget.month !== month) {
-    return <FinanceStatus error={state.status === 'error'} retry={() => {
+    return <FinanceStatus
+      message={state.status === 'error' ? 'FinBuddy couldn’t open local storage.' : 'Loading your finances…'}
+      error={state.status === 'error'}
+      retry={() => {
       setState({ status: 'loading' });
       setAttempt((previous) => previous + 1);
-    }} />;
+      }}
+    />;
   }
 
   return <FinanceContext.Provider value={state.data}>{children}</FinanceContext.Provider>;
@@ -45,14 +51,14 @@ export function useFinance() {
   return data;
 }
 
-function FinanceStatus({ error, retry }: { error: boolean; retry: () => void }) {
+export function FinanceStatus({ message, error, retry }: { message: string; error: boolean; retry: () => void }) {
   const colors = useBrandPalette();
   const signOut = useSignOut();
 
   return (
     <SafeAreaView style={[styles.status, { backgroundColor: colors.background }]}>
       <Text accessibilityRole={error ? 'alert' : undefined} style={{ color: colors.ink }}>
-        {error ? 'FinBuddy couldn’t open local storage.' : 'Loading your finances…'}
+        {message}
       </Text>
       {error ? (
         <>

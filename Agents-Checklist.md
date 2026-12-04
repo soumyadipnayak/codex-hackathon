@@ -16,7 +16,7 @@ Planned on 2026-12-03. Work will proceed step by step as requested.
 ## 3. Settings
 
 - [x] Replace the Home header's sign-out control with a Settings button that opens a new screen.
-- [x] Include Profile, Terms, Privacy, Help, and a red Log out action. Terms and Privacy open the public site, Help opens a support email draft, and Profile is marked Coming soon until step 7.
+- [x] Include Profile, Terms, Privacy, Help, and a red Log out action. Terms and Privacy open the public site, Help opens a support email draft, and Profile is marked Coming soon until step 8.
 
 ## 4. FastAPI and Neon setup
 
@@ -26,29 +26,34 @@ Planned on 2026-12-03. Work will proceed step by step as requested.
 
 ## 5. Cloud schema and authorization
 
-- [ ] Create the PostgreSQL tables and migrations needed for users, onboarding, categories, and expenses.
-- [ ] Build the endpoints needed for onboarding, finance data sync, and account deletion.
-- [ ] Send the Auth0 access token from the app. Validate the token in FastAPI and scope data access to the authenticated user.
+- [x] Create three initial PostgreSQL tables and their migrations. Store account settings, `user_category`, and nullable `onboarding_complete` on `users`. Seed the reserved `monthly_expense` category and store one onboarding row per user and month in `expenses`. Use `NULL` for a skipped month's amount and keep these rows separate from regular ledger transactions.
+- [x] Build the endpoints needed for onboarding, finance data sync, and account deletion.
+- [x] Derive `onboarded` in `GET /v1/me/bootstrap` from whether `users.onboarding_complete` has a value. Set that timestamp in the same transaction that saves the onboarding data in `PUT /v1/me/onboarding`.
+- [x] Send the Auth0 access token from the app. Validate the token in FastAPI and scope data access to the authenticated user.
+- [x] Apply the migration on Neon and verify the three tables, category seed, indexes, and runtime grants.
+- [x] Verify an Android sign-in with the configured audience against the local development API.
 
 ## 6. First-time onboarding and sign-in sync
 
-- [ ] On every sign-in, fetch the user's data from PostgreSQL through FastAPI and load it into the user's local SQLite records before selecting the next screen.
-- [ ] Show onboarding between sign-in and Home when the local SQLite user record has `onboarded: false`. Collect income and the previous six months of expenses by category.
-- [ ] On completion, save the onboarding data and set `onboarded` to `true` in both local SQLite and cloud PostgreSQL. Route onboarded users to Home.
+- [x] On every sign-in, fetch the user's data from PostgreSQL through FastAPI and load it into the user's local SQLite records before selecting the next screen.
+- [x] Show onboarding between sign-in and Home when the local SQLite user record has `onboarded: false`. Collect income and one approximate spending total for each of the previous six completed calendar months in the user's time zone. Allow at most two skipped months and validate the same minimum of four supplied totals on the server. Treat an explicit zero as a supplied total.
+- [x] On completion, save the onboarding data and completion timestamp in cloud PostgreSQL, then mark the synced user as onboarded in local SQLite. Route onboarded users to Home.
+- [x] Show supplied onboarding totals as Monthly expense rows under their months on Expenses. Include explicit zeroes and exclude skipped months from the list and onboarding estimates from regular spending totals.
 
-## 7. Profile and data deletion
+## 7. Add expense modal
+
+- [x] Add a disabled receipt upload field above the manual form. Invoice and bank statement scanning is deferred until after the MVP.
+- [x] Add a manual expense form with category, description, amount, and a date picker. Save through FastAPI and refresh Home and Expenses from SQLite.
+- [x] Use the user's saved monthly income as the expected expenses until a monthly model forecast is available.
+
+## 8. Profile and data deletion
 
 - [ ] Add a Profile screen under Settings with Delete Data as its only action for the MVP.
 - [ ] Delete the authenticated user's records from local SQLite and cloud PostgreSQL, and remove the user's account from Auth0.
 
-## 8. Add expense modal
-
-- [ ] Add a disabled file-drop field above the manual form. Invoice and bank statement scanning is deferred until after the MVP.
-- [ ] Add a manual expense form with category, description, amount, and date.
-
 ## 9. ML models
 
-- [ ] **Onboarding classifier.** Use total income and past monthly expenses by category to establish a baseline for the two ongoing models.
+- [ ] **Onboarding classifier.** Use income and six monthly spending totals to establish a baseline for the two ongoing models. When preparing the model input, fill each skipped month with the arithmetic mean of the supplied totals, including any explicit zero. Keep skipped amounts as `NULL` in PostgreSQL.
 - [ ] **Monthly prediction model (regression).** On the user's first sign-in in each new month in their time zone, estimate the month's budget from past data. Store the opening estimate and reuse it on subsequent launches that month.
 - [ ] **Expense classifier.** When the user adds expenses, classify them as okay (green), moderate (yellow), or too much (red). Use the expense amount, category, days remaining in the month, and expected spending remaining for the month.
 - [ ] Define behavior for sparse history and thresholds for the spending classifications before implementation.

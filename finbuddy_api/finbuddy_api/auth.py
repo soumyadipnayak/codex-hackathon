@@ -1,3 +1,4 @@
+from hmac import compare_digest
 from typing import Annotated
 
 import jwt
@@ -5,6 +6,26 @@ from fastapi import Depends, HTTPException, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 bearer = HTTPBearer(auto_error=False)
+database_health_bearer = HTTPBearer(auto_error=False, scheme_name="DatabaseHealthBearer")
+
+
+def require_database_health_token(
+    request: Request,
+    credentials: Annotated[
+        HTTPAuthorizationCredentials | None, Depends(database_health_bearer)
+    ],
+) -> None:
+    token = request.app.state.settings.health_db_token
+    if token is None or not token.get_secret_value().strip():
+        raise HTTPException(status_code=404, detail="Not Found")
+    if credentials is None or not compare_digest(
+        credentials.credentials.encode(), token.get_secret_value().encode()
+    ):
+        raise HTTPException(
+            status_code=401,
+            detail="A valid database health token is required",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
 
 
 def require_subject(
@@ -42,6 +63,6 @@ def require_subject(
         raise unauthorized from error
 
     subject = claims["sub"]
-    if not subject.strip():
+    if not subject.strip() or claims.get("gty") == "client-credentials" or subject.endswith("@clients"):
         raise unauthorized
     return subject

@@ -16,6 +16,15 @@ Yarn is the planned package manager. The current app uses `package-lock.json`. H
 - Plan a second model to estimate the upcoming month's budget at the start of that month in the user's time zone. Store the opening estimate and track actual expenses against it through the month. If the app is closed at rollover, calculate the estimate on the first launch in the new month. Use the same stored estimate on repeated launches.
 - Python is the tentative choice for model training. Choose the Android inference runtime and export format after checking model compatibility, app size, and device performance.
 
+## FinBuddy API retries
+
+**Important for every new FinBuddy API interaction.** Pass the endpoint path and fetch options to `requestApi` in `finbuddy/src/api/client.ts`. It awaits `/health` before sending the endpoint request. If the first health check fails, wait 30 seconds and check once more. A second health check failure rejects the promise before dispatch. A successful health check allows one endpoint invocation, and the caller receives the fetch response.
+
+- Handle errors from the endpoint invocation according to that endpoint's contract. Route expired tokens to the auth flow and surface permission, validation, and response contract errors without a cold-start retry. Respect `Retry-After` if an endpoint implements retries for rate limits or service unavailability. [Retry-After](https://www.rfc-editor.org/rfc/rfc9110.html#section-10.2.3)
+- For onboarding, expense changes, and account deletion, a timeout can leave the server outcome unknown. Retry a write only when the server guarantees that repeating it is safe, for example by deduplicating both attempts using the same operation ID. Otherwise, verify the operation status before resubmitting. Keep each pending operation scoped to the originating account.
+- During a user-triggered retry, keep the loader active and prevent duplicate submissions. Stop pending authenticated work on sign-out or account switch. Background callers can use the same retry while their task is running. Persist pending work that must survive app suspension or restart because JavaScript timers cannot guarantee an exact retry time in the background. [Expo background tasks](https://docs.expo.dev/versions/v58.0.0/sdk/background-task/)
+- The health check has a five-second timeout per attempt, so the readiness wait can take roughly 40 seconds before the endpoint request begins or the client reports an error. Render free services can take about a minute to wake up. Give the endpoint request its own timeout based on its workload. [Render cold starts](https://render.com/docs/free#spinning-down-on-idle)
+
 ## Testing and debugging
 
 The test framework is undecided. When adding a feature or fixing a bug, define explicit inputs, expected outcomes, and failure behavior. Add and run targeted automated tests once a runner is in place. Run lint and typecheck for app changes, and report any checks blocked by tooling or the environment.

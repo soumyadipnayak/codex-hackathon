@@ -1,0 +1,104 @@
+import { createContext, useContext, useEffect, useRef, useState } from 'react';
+
+import { createFinanceExpense, downloadFinanceSnapshot, FinanceApiError, type OnboardingInput } from '@/api/finance';
+import { authApiAudience } from '@/auth/config';
+import { useAuth0 } from '@/auth/sdk';
+
+import { saveCloudExpense, saveCloudFinanceSnapshot, type AccountProfile } from './database';
+import type { Expense } from './expenses';
+
+type SessionState =
+  | { status: 'syncing' | 'onboarding' }
+  | { status: 'ready'; currency: string }
+  | { status: 'error'; message: string };
+type FinanceActions = {
+  currency: string | null;
+  expenseRevision: number;
+  submitOnboarding: (input: OnboardingInput) => Promise<void>;
+  submitExpense: (expense: Expense) => Promise<void>;
+};
+export const FinanceActionsContext = createContext<FinanceActions | null>(null);
+
+export function useFinanceActions() {
+  const actions = useContext(FinanceActionsContext);
+  if (!actions) throw new Error('Finance actions require a finance session');
+  return actions;
+}
+
+export function useFinanceSession(account: AccountProfile) {
+  const { getCredentials } = useAuth0();
+  const [state, setState] = useState<SessionState>({ status: 'syncing' });
+  const [attempt, setAttempt] = useState(0);
+  const [expenseRevision, setExpenseRevision] = useState(0);
+  const session = useRef<AbortController | null>(null);
+  const { id, name, email, picture } = account;
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    session.current = controller;
+    async function load() {
+      const token = await financeAccessToken(getCredentials);
+      const snapshot = await downloadFinanceSnapshot(token, signal);
+      const onboarded = await saveCloudFinanceSnapshot({ id, name, email, picture }, snapshot, signal);
+      if (onboarded && !snapshot.currency) throw new Error('Account currency is missing');
+      if (!signal.aborted) setState(onboarded && snapshot.currency
+        ? { status: 'ready', currency: snapshot.currency }
+        : { status: 'onboarding' });
+    }
+    void load().catch((error: unknown) => {
+      if (!signal.aborted) setState({
+        status: 'error', message: financeErrorMessage(error, 'FinBuddy couldn’t sync your account. Try again.'),
+      });
+    });
+    return () => controller.abort();
+  }, [id, name, email, picture, getCredentials, attempt]);
+
+  async function submitOnboarding(input: OnboardingInput) {
+    const signal = session.current?.signal;
+    if (!signal || signal.aborted) throw new Error('Finance session is unavailable');
+    const token = await financeAccessToken(getCredentials);
+    const snapshot = await downloadFinanceSnapshot(token, signal, input);
+    const onboarded = await saveCloudFinanceSnapshot(account, snapshot, signal);
+    if (onboarded && snapshot.currency && !signal.aborted) {
+      setState({ status: 'ready', currency: snapshot.currency });
+    }
+  }
+
+  async function submitExpense(expense: Expense) {
+    const signal = session.current?.signal;
+    if (state.status !== 'ready' || !signal || signal.aborted) throw new Error('Finance session is unavailable');
+    const token = await financeAccessToken(getCredentials);
+    const saved = await createFinanceExpense(expense, token, signal);
+    await saveCloudExpense(id, saved, signal);
+    if (signal.aborted) throw new Error('Expense save was cancelled');
+    setExpenseRevision((previous) => previous + 1);
+  }
+
+  function retry() {
+    setState({ status: 'syncing' });
+    setAttempt((previous) => previous + 1);
+  }
+
+  const actions: FinanceActions = {
+    currency: state.status === 'ready' ? state.currency : null,
+    expenseRevision,
+    submitOnboarding,
+    submitExpense,
+  };
+  return { state, retry, actions };
+}
+
+async function financeAccessToken(getCredentials: ReturnType<typeof useAuth0>['getCredentials']) {
+  if (!authApiAudience) throw new Error('FinBuddy API audience is not configured');
+  const credentials = await getCredentials().catch(() => undefined);
+  if (!credentials?.accessToken) throw new FinanceApiError(401);
+  return credentials.accessToken;
+}
+
+export function financeErrorMessage(error: unknown, fallback: string) {
+  if (error instanceof FinanceApiError && error.status === 401) {
+    return 'Your API session has expired. Log out and sign in again.';
+  }
+  return fallback;
+}

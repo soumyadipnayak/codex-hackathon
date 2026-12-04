@@ -8,10 +8,16 @@ class Settings(BaseSettings):
     auth0_issuer: AnyHttpUrl
     auth0_audience: str
     database_url: SecretStr
+    health_db_token: SecretStr | None = None
+    auth0_management_issuer: AnyHttpUrl | None = None
+    auth0_management_client_id: str | None = None
+    auth0_management_client_secret: SecretStr | None = None
 
-    @field_validator("auth0_issuer")
+    @field_validator("auth0_issuer", "auth0_management_issuer")
     @classmethod
-    def validate_issuer(cls, issuer: AnyHttpUrl) -> AnyHttpUrl:
+    def validate_issuer(cls, issuer: AnyHttpUrl | None) -> AnyHttpUrl | None:
+        if issuer is None:
+            return None
         if (
             issuer.scheme != "https"
             or issuer.path != "/"

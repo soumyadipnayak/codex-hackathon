@@ -406,3 +406,5 @@ Built-in ImageGen prompt used for the artwork.
 ## 2026-12-04 08:45 UTC
 
 - Moved the database migrations directory out of the API folder to resolve a Render deployment failure caused by setuptools discovering multiple top-level packages in a flat layout: `Multiple top-level packages discovered in a flat-layout: ['migrations', 'finbuddy_api']`.
+- Rewrote `changelog.md` to reflect completed Goals 1–7, including authenticated cloud synchronization, first-time onboarding, and manual expense management. Removed the outdated local-only storage limitation and updated testing instructions and current limitations.
+- Goals 8–11 remain pending. The next planned task is Profile and account data deletion, followed by ML model development, model hosting, and production deployment.

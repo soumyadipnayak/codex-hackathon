@@ -342,10 +342,25 @@ export function confirmExpenseMutation(userId: string, jobId: number, expense: C
   }));
 }
 
-export function loadOfflineCurrency(userId: string) {
-  return runAccountWork(async (db) => (await db.getFirstAsync<{ currency: string }>(
-    'SELECT currency FROM users WHERE id = ? AND onboarding_complete IS NOT NULL', userId,
-  ))?.currency);
+export function loadOfflineAccount(userId: string) {
+  return runAccountWork((db) => db.getFirstAsync<{ currency: string; monthlyIncomeMinor: number }>(`
+    SELECT currency, monthly_income_minor AS monthlyIncomeMinor FROM users
+    WHERE id = ? AND onboarding_complete IS NOT NULL
+  `, userId));
+}
+
+export function saveMonthlyIncome(userId: string, monthlyIncomeMinor: number, signal: AbortSignal) {
+  return runAccountWork(async (db) => {
+    if (signal.aborted) throw new Error('Monthly income update was cancelled');
+    if (!Number.isSafeInteger(monthlyIncomeMinor) || monthlyIncomeMinor < 0) {
+      throw new Error('Monthly income must be a non-negative amount in minor units');
+    }
+    const result = await db.runAsync(`
+      UPDATE users SET monthly_income_minor = ?
+      WHERE id = ? AND onboarding_complete IS NOT NULL
+    `, monthlyIncomeMinor, userId);
+    if (!result.changes) throw new Error('Finance account was not found');
+  });
 }
 
 export function deleteLocalFinanceAccount(userId: string) {

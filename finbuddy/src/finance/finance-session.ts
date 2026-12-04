@@ -3,26 +3,30 @@ import { AppState } from 'react-native';
 
 import {
   createFinanceExpense, deleteFinanceAccount, deleteFinanceExpense, downloadFinanceSnapshot, FinanceApiError,
-  updateFinanceExpense, type OnboardingInput,
+  updateFinanceExpense, updateFinanceIncome, type OnboardingInput,
 } from '@/api/finance';
 import { authApiAudience } from '@/auth/config';
 import { useAuth0 } from '@/auth/sdk';
 
 import {
-  confirmExpenseMutation, deferExpenseMutation, deleteDeviceExpense, deleteLocalFinanceAccount, loadOfflineCurrency,
-  queueExpenseMutation, readExpenseMutation, saveCloudFinanceSnapshot, updateDeviceExpense, type AccountProfile,
+  confirmExpenseMutation, deferExpenseMutation, deleteDeviceExpense, deleteLocalFinanceAccount, loadOfflineAccount,
+  queueExpenseMutation, readExpenseMutation, saveCloudFinanceSnapshot, saveMonthlyIncome, updateDeviceExpense,
+  type AccountProfile,
 } from './database';
 import type { Expense, StoredExpense } from './expenses';
 
 type SessionState =
   | { status: 'syncing' | 'onboarding' | 'deletion' }
-  | { status: 'ready'; currency: string }
+  | { status: 'ready'; currency: string; monthlyIncomeMinor: number }
   | { status: 'error'; message: string };
 type FinanceActions = {
   accountId: string;
   currency: string | null;
+  monthlyIncomeMinor: number | null;
+  incomeEditable: boolean;
   expenseRevision: number;
   submitOnboarding: (input: OnboardingInput) => Promise<void>;
+  updateMonthlyIncome: (monthlyIncomeMinor: number) => Promise<void>;
   submitExpense: (expense: Expense) => Promise<void>;
   editExpense: (original: StoredExpense, expense: Expense) => Promise<void>;
   removeExpense: (expense: StoredExpense) => Promise<void>;
@@ -53,19 +57,26 @@ export function useFinanceSession(account: AccountProfile) {
     const { signal } = controller;
     session.current = controller;
     async function load() {
-      const cachedCurrency = await loadOfflineCurrency(id).catch(() => undefined);
+      const cachedAccount = await loadOfflineAccount(id).catch(() => undefined);
       if (signal.aborted) return;
       setStartupSyncFinished(false);
-      if (cachedCurrency) setState({ status: 'ready', currency: cachedCurrency });
+      if (cachedAccount) setState({
+        status: 'ready', currency: cachedAccount.currency, monthlyIncomeMinor: cachedAccount.monthlyIncomeMinor,
+      });
       try {
         const token = await financeAccessToken(getCredentials);
         const snapshot = await downloadFinanceSnapshot(token, signal);
         const onboarded = await saveCloudFinanceSnapshot({ id, name, email, picture }, snapshot, signal);
-        if (onboarded && !snapshot.currency) throw new Error('Account currency is missing');
+        if (onboarded && (!snapshot.currency || snapshot.monthlyIncomeMinor === null)) {
+          throw new Error('Account profile is incomplete');
+        }
         if (signal.aborted) return;
         setExpenseRevision((previous) => previous + 1);
-        setState(onboarded && snapshot.currency
-          ? { status: 'ready', currency: snapshot.currency }
+        setState(onboarded && snapshot.currency && snapshot.monthlyIncomeMinor !== null
+          ? {
+            status: 'ready', currency: snapshot.currency,
+            monthlyIncomeMinor: snapshot.monthlyIncomeMinor,
+          }
           : { status: 'onboarding' });
       } catch (error) {
         if (signal.aborted) return;
@@ -74,7 +85,7 @@ export function useFinanceSession(account: AccountProfile) {
           return;
         }
         const canUseCache = !(error instanceof FinanceApiError) || error.status >= 500;
-        if (!(cachedCurrency && canUseCache)) {
+        if (!(cachedAccount && canUseCache)) {
           setState({
             status: 'error', message: financeErrorMessage(error, 'FinBuddy couldn’t sync your account. Try again.'),
           });
@@ -144,9 +155,23 @@ export function useFinanceSession(account: AccountProfile) {
     const token = await financeAccessToken(getCredentials);
     const snapshot = await downloadFinanceSnapshot(token, signal, input);
     const onboarded = await saveCloudFinanceSnapshot(account, snapshot, signal);
-    if (onboarded && snapshot.currency && !signal.aborted) {
-      setState({ status: 'ready', currency: snapshot.currency });
+    if (onboarded && snapshot.currency && snapshot.monthlyIncomeMinor !== null && !signal.aborted) {
+      setState({
+        status: 'ready', currency: snapshot.currency, monthlyIncomeMinor: snapshot.monthlyIncomeMinor,
+      });
     }
+  }
+
+  async function updateMonthlyIncome(monthlyIncomeMinor: number) {
+    const signal = getExpenseSignal();
+    const token = await financeAccessToken(getCredentials);
+    const savedIncome = await updateFinanceIncome(monthlyIncomeMinor, token, signal);
+    await saveMonthlyIncome(id, savedIncome, signal);
+    if (signal.aborted) throw new Error('Monthly income update was cancelled');
+    setState((current) => current.status === 'ready'
+      ? { ...current, monthlyIncomeMinor: savedIncome }
+      : current);
+    refreshExpenses(signal);
   }
 
   function getExpenseSignal() {
@@ -220,8 +245,11 @@ export function useFinanceSession(account: AccountProfile) {
   const actions: FinanceActions = {
     accountId: id,
     currency: state.status === 'ready' ? state.currency : null,
+    monthlyIncomeMinor: state.status === 'ready' ? state.monthlyIncomeMinor : null,
+    incomeEditable: state.status === 'ready' && startupSyncFinished,
     expenseRevision,
     submitOnboarding,
+    updateMonthlyIncome,
     submitExpense,
     editExpense,
     removeExpense,

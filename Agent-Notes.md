@@ -497,3 +497,15 @@ Built-in ImageGen prompt used for the artwork.
 - Changed the GitHub Android release workflow to run EAS CLI's local APK build on the Ubuntu runner and use its direct output, rather than request a cloud build and download the APK. The runner now sets up Java 17 and the Android SDK 36, NDK 27.1, and CMake 3.22.1 needed by SDK 58.
 - Kept Expo-managed Android signing credentials remote. With `credentialsSource: remote`, EAS CLI fetches the signing key for the local build using `EXPO_TOKEN`; the workflow does not download or persist a separate keystore. Replaced the workflow's tracked `eas.json` mutation with CI-prefixed config overrides so EAS sees a clean Git worktree.
 - Expo lint, TypeScript, workflow YAML and Bash syntax, JavaScript syntax, and app-config CI override/fallback checks passed. Did not dispatch the workflow; EAS local builds are not supported on this Windows host.
+
+## 2026-12-04 14:26 UTC
+
+- Added a lockfile-keyed npm download cache and a Gradle cache limited to wrapper distributions and downloaded dependency artifacts. Trusted `main` and `develop` runs can update their branch-scoped caches; other refs are read-only.
+- Deliberately did not cache `node_modules`, the Android SDK/NDK, Gradle build outputs, APKs, EAS credentials, or config files. This avoids stale generated build state and prevents secrets from entering reusable caches. Checked the current alpha run's timings: Android SDK setup took 28 seconds and app dependency install plus lint/typecheck took 16 seconds; the Gradle build was still running.
+- Parsed workflow YAML, checked the cache scope and paths, and ran Git whitespace checks. The active run was not modified and the new caches were not yet exercised.
+
+## 2026-12-04 14:58 UTC
+
+- Added monthly income editing to Profile with currency-aware input validation, an account-scoped idempotent `PUT /v1/me/income` API operation, local SQLite persistence, and refreshed finance totals. Existing onboarding spending history is unchanged. Updated the draft privacy policy and removed the default-budget helper text at the maintainer's request.
+- Added API model validation and a database-backed regression test for authorization, idempotent updates, account isolation, and preserved spending history. The database test was skipped because `FINBUDDY_TEST_DATABASE_URL` is not configured.
+- The connected device's development API was still running older code and did not expose the new route. Restarted that specific local server and verified its health and OpenAPI route. Expo lint, TypeScript, eight runnable API tests, and `git diff --check` passed. A post-change on-device save was not performed.

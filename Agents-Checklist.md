@@ -60,7 +60,7 @@ Planned on 2026-12-03. Work will proceed step by step as requested.
 - [x] Connect confirmed deletion to the authenticated API, which removes the Auth0 account and cloud finance records while retaining an account deletion marker. Clear this account's SQLite data and stored credentials after server confirmation.
 - [x] Verify end-to-end deletion on Android through local FastAPI, Neon develop, and the Auth0 Management API using an account explicitly approved for deletion.
 - [x] Allow the same social identity to re-register after fresh authentication. Keep pre-deletion sessions blocked after onboarding.
-- [ ] Apply migration 003, deploy the Auth0 Post Login Action, and verify same-provider re-registration on Android.
+- [x] Apply migration 003, deploy the Auth0 Post Login Action, and verify same-provider re-registration on Android.
 
 ## 9. ML models
 

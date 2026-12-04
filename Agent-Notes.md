@@ -466,3 +466,19 @@ Built-in ImageGen prompt used for the artwork.
 ## 2026-12-04 11:19 UTC
 
 - Fixed Render's setuptools flat-layout build error by moving the Auth0 Action to the repository-level `auth0/` directory, updating the setup link, and explicitly limiting package discovery to `finbuddy_api`. Built the wheel from Render's service root and confirmed it contained the API package and wheel metadata. Action syntax, Git whitespace, and seven API tests passed. Four PostgreSQL tests were skipped in this packaging check. No deployment was triggered.
+
+## 2026-12-04 11:34 UTC
+
+- Started the Samsung end-to-end pass against local FastAPI and Neon develop. Verified migration 003 and the rotated Auth0 Management credentials without exposing secret values. No temporary database was used.
+- Restarted Metro after a stale bundle error, restarted FastAPI with the latest code, and restored the missing public API audience in the ignored Android development environment. The phone reached the local API and completed a fresh Google sign-in, but the signed access token lacked the Action's authentication-time claim. FastAPI returned HTTP 410 for the previously deleted identity. Confirmed the checked-in Action emits the expected claim for a federated login fixture and excludes refresh exchanges.
+- Awaiting confirmation of the live Auth0 Action code, secret, and Login flow binding. The test identity remains blocked before onboarding. No new expense or deletion was performed in this pass.
+
+## 2026-12-04 11:51 UTC
+
+- Resumed the Samsung end-to-end test after the maintainer applied the Auth0 Login flow change. A fresh Google sign-in reached empty onboarding through local FastAPI. The Auth0 Action stamps the access token and makes no FinBuddy API request.
+- Saved onboarding on Neon develop with six months and two skips. Added, edited, and deleted an expense online. Repeated the full expense lifecycle with Wi-Fi and mobile data off. The three pending jobs survived restart, synced in order, and left one cloud record for the offline expense with the same deletion timestamp as SQLite. Confirmed cached Home opened on an offline cold launch. The Home Add button overlapped the tab bar on the test device, so expense entry was exercised from Expenses.
+- Deleted the approved Auth0 identity through the app. The local API returned 204, Neon held zero expenses and a completed deletion marker, and SQLite held zero user, expense, and outbox rows. Signed in with the same Google subject and completed new onboarding. Neon has only the six new onboarding rows, the session cutoff is retained, and the Samsung shows an empty ledger. The test account remains signed in. All transactions used local FastAPI and Neon develop. No temporary database was provisioned.
+
+## 2026-12-04 11:54 UTC
+
+- Rewrote the Android release notes for expense editing and deletion, offline startup and retry, the 70% budget default, Profile, deletion, and social re-registration. Updated the draft Terms and Privacy pages to explain cloud sync, local and pending data, expense deletion markers, account deletion, and the retained authentication cutoff. Preserved the draft status. Both pages passed HTML parsing and local-link checks, and Git whitespace checks passed. The website was not published.

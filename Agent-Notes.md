@@ -482,3 +482,7 @@ Built-in ImageGen prompt used for the artwork.
 ## 2026-12-04 11:54 UTC
 
 - Rewrote the Android release notes for expense editing and deletion, offline startup and retry, the 70% budget default, Profile, deletion, and social re-registration. Updated the draft Terms and Privacy pages to explain cloud sync, local and pending data, expense deletion markers, account deletion, and the retained authentication cutoff. Preserved the draft status. Both pages passed HTML parsing and local-link checks, and Git whitespace checks passed. The website was not published.
+
+## 2026-12-04 12:02 UTC
+
+- Made the Android Auth0 audience explicitly required in the shared alpha and production workflow and documented GitHub variable scope and Render-only Management credentials. Verified the effective GitHub variables in both environments and confirmed they use the same native Auth0 client exercised on Android. Tested rejection of a missing audience and injection into both EAS profiles. No build, deployment, or GitHub settings change was made.

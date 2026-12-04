@@ -9,9 +9,9 @@ import { authApiAudience } from '@/auth/config';
 import { useAuth0 } from '@/auth/sdk';
 
 import {
-  confirmExpenseMutation, deferExpenseMutation, deleteDeviceExpense, deleteLocalFinanceAccount, loadOfflineAccount,
-  queueExpenseMutation, readExpenseMutation, saveCloudFinanceSnapshot, saveMonthlyIncome, updateDeviceExpense,
-  type AccountProfile,
+  confirmExpenseMutation, confirmIncomeMutation, deferExpenseMutation, deferIncomeMutation, deleteDeviceExpense,
+  deleteLocalFinanceAccount, loadOfflineAccount, queueExpenseMutation, readExpenseMutation, readIncomeMutation,
+  saveCloudFinanceSnapshot, saveMonthlyIncome, updateDeviceExpense, type AccountProfile,
 } from './database';
 import type { Expense, StoredExpense } from './expenses';
 
@@ -47,7 +47,7 @@ export function useFinanceSession(account: AccountProfile) {
   const [expenseRevision, setExpenseRevision] = useState(0);
   const [startupSyncFinished, setStartupSyncFinished] = useState(false);
   const session = useRef<AbortController | null>(null);
-  const expenseSync = useRef<AbortController | null>(null);
+  const financeSync = useRef<AbortController | null>(null);
   const cloudDeletionConfirmed = useRef(false);
   const wakeSync = useRef<() => void>(() => {});
   const { id, name, email, picture } = account;
@@ -60,9 +60,13 @@ export function useFinanceSession(account: AccountProfile) {
       const cachedAccount = await loadOfflineAccount(id).catch(() => undefined);
       if (signal.aborted) return;
       setStartupSyncFinished(false);
-      if (cachedAccount) setState({
-        status: 'ready', currency: cachedAccount.currency, monthlyIncomeMinor: cachedAccount.monthlyIncomeMinor,
-      });
+      let hasCachedAccount = false;
+      if (cachedAccount?.currency && cachedAccount.monthlyIncomeMinor !== null) {
+        setState({
+          status: 'ready', currency: cachedAccount.currency, monthlyIncomeMinor: cachedAccount.monthlyIncomeMinor,
+        });
+        hasCachedAccount = true;
+      }
       try {
         const token = await financeAccessToken(getCredentials);
         const snapshot = await downloadFinanceSnapshot(token, signal);
@@ -70,12 +74,16 @@ export function useFinanceSession(account: AccountProfile) {
         if (onboarded && (!snapshot.currency || snapshot.monthlyIncomeMinor === null)) {
           throw new Error('Account profile is incomplete');
         }
+        const localAccount = onboarded ? await loadOfflineAccount(id) : null;
+        if (onboarded && (!localAccount?.currency || localAccount.monthlyIncomeMinor === null)) {
+          throw new Error('Local finance profile is incomplete');
+        }
         if (signal.aborted) return;
         setExpenseRevision((previous) => previous + 1);
-        setState(onboarded && snapshot.currency && snapshot.monthlyIncomeMinor !== null
+        setState(onboarded && localAccount?.currency && localAccount.monthlyIncomeMinor !== null
           ? {
-            status: 'ready', currency: snapshot.currency,
-            monthlyIncomeMinor: snapshot.monthlyIncomeMinor,
+            status: 'ready', currency: localAccount.currency,
+            monthlyIncomeMinor: localAccount.monthlyIncomeMinor,
           }
           : { status: 'onboarding' });
       } catch (error) {
@@ -85,7 +93,7 @@ export function useFinanceSession(account: AccountProfile) {
           return;
         }
         const canUseCache = !(error instanceof FinanceApiError) || error.status >= 500;
-        if (!(cachedAccount && canUseCache)) {
+        if (!(hasCachedAccount && canUseCache)) {
           setState({
             status: 'error', message: financeErrorMessage(error, 'FinBuddy couldn’t sync your account. Try again.'),
           });
@@ -103,7 +111,7 @@ export function useFinanceSession(account: AccountProfile) {
   useEffect(() => {
     if (!ready) return;
     const controller = new AbortController();
-    expenseSync.current = controller;
+    financeSync.current = controller;
     const { signal } = controller;
     let running = false;
     async function drain() {
@@ -111,6 +119,17 @@ export function useFinanceSession(account: AccountProfile) {
       running = true;
       try {
         while (!signal.aborted) {
+          const income = await readIncomeMutation(id);
+          if (income && !signal.aborted) {
+            try {
+              const token = await financeAccessToken(getCredentials);
+              await updateFinanceIncome(income.monthlyIncomeMinor, token, signal);
+              await confirmIncomeMutation(id, income.monthlyIncomeMinor, signal);
+            } catch {
+              if (!signal.aborted) await deferIncomeMutation(id, income.monthlyIncomeMinor);
+            }
+            continue;
+          }
           const job = await readExpenseMutation(id);
           if (!job || signal.aborted) break;
           const { kind, expense } = job.mutation;
@@ -164,14 +183,13 @@ export function useFinanceSession(account: AccountProfile) {
 
   async function updateMonthlyIncome(monthlyIncomeMinor: number) {
     const signal = getExpenseSignal();
-    const token = await financeAccessToken(getCredentials);
-    const savedIncome = await updateFinanceIncome(monthlyIncomeMinor, token, signal);
-    await saveMonthlyIncome(id, savedIncome, signal);
+    await saveMonthlyIncome(id, monthlyIncomeMinor, signal);
     if (signal.aborted) throw new Error('Monthly income update was cancelled');
     setState((current) => current.status === 'ready'
-      ? { ...current, monthlyIncomeMinor: savedIncome }
+      ? { ...current, monthlyIncomeMinor }
       : current);
     refreshExpenses(signal);
+    wakeSync.current();
   }
 
   function getExpenseSignal() {
@@ -226,7 +244,7 @@ export function useFinanceSession(account: AccountProfile) {
       cloudDeletionConfirmed.current = true;
     }
     session.current?.abort();
-    expenseSync.current?.abort();
+    financeSync.current?.abort();
     try {
       await deleteLocalFinanceAccount(id);
       await clearCredentials();
@@ -246,7 +264,7 @@ export function useFinanceSession(account: AccountProfile) {
     accountId: id,
     currency: state.status === 'ready' ? state.currency : null,
     monthlyIncomeMinor: state.status === 'ready' ? state.monthlyIncomeMinor : null,
-    incomeEditable: state.status === 'ready' && startupSyncFinished,
+    incomeEditable: state.status === 'ready',
     expenseRevision,
     submitOnboarding,
     updateMonthlyIncome,

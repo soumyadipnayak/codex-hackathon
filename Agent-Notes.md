@@ -509,3 +509,9 @@ Built-in ImageGen prompt used for the artwork.
 - Added monthly income editing to Profile with currency-aware input validation, an account-scoped idempotent `PUT /v1/me/income` API operation, local SQLite persistence, and refreshed finance totals. Existing onboarding spending history is unchanged. Updated the draft privacy policy and removed the default-budget helper text at the maintainer's request.
 - Added API model validation and a database-backed regression test for authorization, idempotent updates, account isolation, and preserved spending history. The database test was skipped because `FINBUDDY_TEST_DATABASE_URL` is not configured.
 - The connected device's development API was still running older code and did not expose the new route. Restarted that specific local server and verified its health and OpenAPI route. Expo lint, TypeScript, eight runnable API tests, and `git diff --check` passed. A post-change on-device save was not performed.
+
+## 2026-12-04 15:07 UTC
+
+- Changed monthly income edits to save locally and enqueue a per-account `income_outbox` row atomically. The background sync worker sends the idempotent income PUT, retries after transient failures, and coalesces newer edits without acknowledging or delaying them when an older request completes. Startup snapshots preserve queued local income; SQLite migration 5 adds the queue, which is deleted with its account.
+- Updated the first-time sync checklist, contributor guidance, and draft privacy policy for local-first income changes.
+- Expo lint, TypeScript, Android JavaScript export, eight runnable API tests, isolated SQLite checks for migration/retry/snapshot preservation/account isolation/cascade, and `git diff --check` passed. Five database-backed API tests remain skipped because no disposable test database is configured. No on-device offline sync test was performed.

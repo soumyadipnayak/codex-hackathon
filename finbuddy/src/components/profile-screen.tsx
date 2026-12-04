@@ -84,7 +84,7 @@ export function ProfileScreen({ recovery = false }: { recovery?: boolean }) {
       await updateMonthlyIncome(amount);
       setEditingIncome(false);
     } catch (cause) {
-      setIncomeError(financeErrorMessage(cause, 'FinBuddy couldn’t update your monthly income. Check your connection and try again.'));
+      setIncomeError(financeErrorMessage(cause, 'FinBuddy couldn’t save your monthly income on this device. Try again.'));
     } finally {
       running.current = false;
       setPendingAction(null);
@@ -203,7 +203,6 @@ const styles = StyleSheet.create({
   incomeHeader: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   incomeDetails: { flex: 1, gap: 4 },
   incomeValue: { fontSize: 22, fontWeight: '700' },
-  help: { fontSize: 13, lineHeight: 18 },
   editButton: { minWidth: 56, minHeight: 44, borderWidth: 1, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   editLabel: { fontSize: 15, fontWeight: '700' },
   input: { minHeight: 48, borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, textAlign: 'right', fontSize: 17 },

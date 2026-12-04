@@ -39,6 +39,7 @@ Planned on 2026-12-03. Work will proceed step by step as requested.
 - [x] Show onboarding between sign-in and Home when the local SQLite user record has `onboarded: false`. Collect income and one approximate spending total for each of the previous six completed calendar months in the user's time zone. Allow at most two skipped months and validate the same minimum of four supplied totals on the server. Treat an explicit zero as a supplied total.
 - [x] On completion, save the onboarding data and completion timestamp in cloud PostgreSQL, then mark the synced user as onboarded in local SQLite. Route onboarded users to Home.
 - [x] Show supplied onboarding totals as Monthly expense rows under their months on Expenses. Include explicit zeroes and exclude skipped months from the list and onboarding estimates from regular spending totals.
+- [x] Let users edit monthly income from Profile, save changes immediately in SQLite, and queue per-account cloud updates for background retry.
 
 ## 7. Add expense modal
 

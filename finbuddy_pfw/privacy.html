@@ -54,7 +54,7 @@
         <section>
           <h2>Finance records</h2>
           <p>FinBuddy stores the monthly income and approximate monthly spending you submit during onboarding. You can update your monthly income from Profile. FinBuddy also stores your account currency, time zone, and onboarding completion date. Regular expense records include a description, date, category, amount, currency, and timestamps for changes or deletion. FinBuddy uses these records to show your ledger, spending totals, and budget figures.</p>
-          <p>The app stores profile details and finance records in a SQLite database on the device. The FinBuddy API, hosted on Render, stores synced finance records in Neon PostgreSQL. Offline expense changes are queued on your device and retried while the app is active and you are signed in. An expense you delete disappears from the visible ledger and totals. FinBuddy keeps a record marked as deleted so the removal can sync across devices.</p>
+          <p>The app stores profile details and finance records in a SQLite database on the device. The FinBuddy API, hosted on Render, stores synced finance records in Neon PostgreSQL. Offline monthly income and expense changes are queued on your device and retried while the app is active and you are signed in. An expense you delete disappears from the visible ledger and totals. FinBuddy keeps a record marked as deleted so the removal can sync across devices.</p>
         </section>
         <section>
           <h2>Retention and removal</h2>

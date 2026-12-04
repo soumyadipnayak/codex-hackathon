@@ -1,12 +1,13 @@
 const auth0Scheme = 'finbuddyauth';
 
 module.exports = ({ config }) => {
-  const domain = process.env.EXPO_PUBLIC_AUTH0_DOMAIN?.trim().toLowerCase();
-  const clientId = process.env.EXPO_PUBLIC_AUTH0_CLIENT_ID?.trim();
+  const buildEnv = (ciName, envName) => (process.env[ciName] || process.env[envName])?.trim();
+  const domain = buildEnv('FINBUDDY_CI_AUTH0_DOMAIN', 'EXPO_PUBLIC_AUTH0_DOMAIN')?.toLowerCase();
+  const clientId = buildEnv('FINBUDDY_CI_AUTH0_CLIENT_ID', 'EXPO_PUBLIC_AUTH0_CLIENT_ID');
   const auth0 = domain && clientId ? { domain, clientId, scheme: auth0Scheme } : undefined;
-  const owner = process.env.FINBUDDY_EAS_OWNER?.trim();
-  const projectId = process.env.FINBUDDY_EAS_PROJECT_ID?.trim();
-  const version = process.env.FINBUDDY_RELEASE_VERSION?.trim();
+  const owner = buildEnv('FINBUDDY_CI_EAS_OWNER', 'FINBUDDY_EAS_OWNER');
+  const projectId = buildEnv('FINBUDDY_CI_EAS_PROJECT_ID', 'FINBUDDY_EAS_PROJECT_ID');
+  const version = buildEnv('FINBUDDY_CI_RELEASE_VERSION', 'FINBUDDY_RELEASE_VERSION');
 
   return {
     ...config,

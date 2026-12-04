@@ -1,7 +1,7 @@
 import { FontAwesomeFreeSolid } from '@react-native-vector-icons/fontawesome-free-solid';
 import { useRouter } from 'expo-router';
 import type { PropsWithChildren } from 'react';
-import { Platform, Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { SafeAreaView as TabSafeAreaView } from 'react-native-screens/experimental';
 
@@ -32,7 +32,7 @@ export function ExpenseTabScreen({ children }: PropsWithChildren) {
 
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={[styles.screen, { backgroundColor: colors.background }]}>
-      <TabSafeAreaView edges={{ bottom: Platform.OS === 'ios' }} style={styles.screen}>
+      <TabSafeAreaView edges={{ bottom: true }} style={styles.screen}>
         <View style={styles.viewport}>
           {children}
           <Pressable

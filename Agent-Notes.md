@@ -486,3 +486,14 @@ Built-in ImageGen prompt used for the artwork.
 ## 2026-12-04 12:02 UTC
 
 - Made the Android Auth0 audience explicitly required in the shared alpha and production workflow and documented GitHub variable scope and Render-only Management credentials. Verified the effective GitHub variables in both environments and confirmed they use the same native Auth0 client exercised on Android. Tested rejection of a missing audience and injection into both EAS profiles. No build, deployment, or GitHub settings change was made.
+
+## 2026-12-04 14:09 UTC
+
+- Reapplied the shared tab inset fix after it was reverted: disabled NativeTabs' automatic content inset on Home and Expenses, and applied the bottom safe-area edge in the shared expense tab screen.
+- Expo lint, TypeScript, Android bundle export, and Gradle debug build passed on the prior application of this change. The Samsung still has the higher-version alpha installed, so installing the debug APK for post-fix device verification requires handling the existing app installation and data carefully.
+
+## 2026-12-04 14:12 UTC
+
+- Changed the GitHub Android release workflow to run EAS CLI's local APK build on the Ubuntu runner and use its direct output, rather than request a cloud build and download the APK. The runner now sets up Java 17 and the Android SDK 36, NDK 27.1, and CMake 3.22.1 needed by SDK 58.
+- Kept Expo-managed Android signing credentials remote. With `credentialsSource: remote`, EAS CLI fetches the signing key for the local build using `EXPO_TOKEN`; the workflow does not download or persist a separate keystore. Replaced the workflow's tracked `eas.json` mutation with CI-prefixed config overrides so EAS sees a clean Git worktree.
+- Expo lint, TypeScript, workflow YAML and Bash syntax, JavaScript syntax, and app-config CI override/fallback checks passed. Did not dispatch the workflow; EAS local builds are not supported on this Windows host.

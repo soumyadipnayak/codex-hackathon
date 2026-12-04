@@ -64,6 +64,17 @@ jobs:
           node-version: '22'
           package-manager-cache: false
 
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platforms;android-36 build-tools;36.0.0 ndk;27.1.12297006 cmake;3.22.1'
+
       - name: Install app dependencies and check the source
         working-directory: finbuddy
         run: |
@@ -71,7 +82,7 @@ jobs:
           npm run lint
           npx --no-install tsc --noEmit
 
-      - name: Build and download the signed APK
+      - name: Build the signed APK locally
         id: apk
         working-directory: finbuddy
         shell: bash
@@ -84,8 +95,13 @@ jobs:
           FINBUDDY_EAS_OWNER: ${{ vars.FINBUDDY_EAS_OWNER }}
           FINBUDDY_EAS_PROJECT_ID: ${{ vars.FINBUDDY_EAS_PROJECT_ID }}
         run: |
+          export FINBUDDY_CI_AUTH0_DOMAIN="$EXPO_PUBLIC_AUTH0_DOMAIN"
+          export FINBUDDY_CI_AUTH0_CLIENT_ID="$EXPO_PUBLIC_AUTH0_CLIENT_ID"
+          export FINBUDDY_CI_EAS_OWNER="$FINBUDDY_EAS_OWNER"
+          export FINBUDDY_CI_EAS_PROJECT_ID="$FINBUDDY_EAS_PROJECT_ID"
+          export FINBUDDY_CI_RELEASE_VERSION="${RELEASE_TAG#v}"
+
           node <<'NODE'
-          const fs = require('node:fs');
           const required = [
             'EXPO_TOKEN',
             'EXPO_PUBLIC_AUTH0_DOMAIN',
@@ -94,46 +110,24 @@ jobs:
             'EXPO_PUBLIC_API_URL',
             'FINBUDDY_EAS_OWNER',
             'FINBUDDY_EAS_PROJECT_ID',
+            'FINBUDDY_CI_RELEASE_VERSION',
           ];
           for (const key of required) {
             if (!process.env[key]?.trim()) throw new Error(`Missing GitHub Actions secret or variable: ${key}`);
           }
-          const domain = process.env.EXPO_PUBLIC_AUTH0_DOMAIN.trim();
-          if (!/^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i.test(domain)) {
+          if (!/^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i.test(process.env.EXPO_PUBLIC_AUTH0_DOMAIN.trim())) {
             throw new Error('EXPO_PUBLIC_AUTH0_DOMAIN must be a hostname without a scheme or path.');
           }
-          const config = JSON.parse(fs.readFileSync('eas.json', 'utf8'));
-          // Profile variables are available during local config evaluation and on the EAS builder.
-          const profile = config.build[process.env.BUILD_PROFILE];
-          profile.env = {
-            ...profile.env,
-            EXPO_PUBLIC_AUTH0_DOMAIN: domain,
-            EXPO_PUBLIC_AUTH0_CLIENT_ID: process.env.EXPO_PUBLIC_AUTH0_CLIENT_ID.trim(),
-            EXPO_PUBLIC_AUTH0_AUDIENCE: process.env.EXPO_PUBLIC_AUTH0_AUDIENCE.trim(),
-            EXPO_PUBLIC_API_URL: process.env.EXPO_PUBLIC_API_URL.trim(),
-            FINBUDDY_EAS_OWNER: process.env.FINBUDDY_EAS_OWNER.trim(),
-            FINBUDDY_EAS_PROJECT_ID: process.env.FINBUDDY_EAS_PROJECT_ID.trim(),
-            FINBUDDY_RELEASE_VERSION: process.env.RELEASE_TAG.slice(1),
-          };
-          fs.writeFileSync('eas.json', JSON.stringify(config, null, 2) + '\n');
           NODE
 
-          result="$RUNNER_TEMP/finbuddy-eas-build.json"
           if [[ "$BUILD_PROFILE" == alpha ]]; then
             apk="$RUNNER_TEMP/alpha.apk"
           else
             apk="$RUNNER_TEMP/release.apk"
           fi
-          npx --yes eas-cli@28.0.0 build --platform android --profile "$BUILD_PROFILE" --non-interactive --wait --json > "$result"
-          url=$(jq -er '
-            .[0] | select(.status == "FINISHED" and .platform == "ANDROID")
-            | (.artifacts.applicationArchiveUrl // .artifacts.buildUrl)
-            | select(type == "string" and startswith("https://"))
-          ' "$result")
-          if ! curl --fail --silent --location --retry 3 --proto '=https' --proto-redir '=https' --output "$apk" "$url"; then
-            echo "::error::Could not download the APK from Expo Build."
-            exit 1
-          fi
+          # EAS CLI fetches the remote-managed keystore with EXPO_TOKEN and builds on this runner.
+          npx --yes eas-cli@28.0.0 build --platform android --profile "$BUILD_PROFILE" --non-interactive --local --output "$apk"
+          test -s "$apk"
           unzip -tq "$apk"
           unzip -p "$apk" assets/index.android.bundle > /dev/null
           printf 'path=%s\n' "$apk" >> "$GITHUB_OUTPUT"

@@ -53,7 +53,7 @@ Planned on 2026-12-03. Work will proceed step by step as requested.
 
 - [x] Deploy the production FastAPI service and configure its URL for Android production builds. The configured endpoint returns a healthy response.
 - [x] Build the production APK from `main` with GitHub Actions. The public v1.5.0 release contains `release.apk`, which matches the website's download link.
-- [ ] Verify the production PostgreSQL connection with an authenticated check.
+- [x] Verify the production PostgreSQL connection with an authenticated check.
 
 ## 8. Profile and data deletion
 

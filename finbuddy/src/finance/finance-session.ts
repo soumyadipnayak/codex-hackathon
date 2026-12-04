@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 
 import {
@@ -24,9 +24,12 @@ type FinanceActions = {
   currency: string | null;
   monthlyIncomeMinor: number | null;
   incomeEditable: boolean;
+  refreshAvailable: boolean;
+  refreshError: string | null;
   expenseRevision: number;
   submitOnboarding: (input: OnboardingInput) => Promise<void>;
   updateMonthlyIncome: (monthlyIncomeMinor: number) => Promise<void>;
+  refreshFinance: () => Promise<void>;
   submitExpense: (expense: Expense) => Promise<void>;
   editExpense: (original: StoredExpense, expense: Expense) => Promise<void>;
   removeExpense: (expense: StoredExpense) => Promise<void>;
@@ -46,11 +49,54 @@ export function useFinanceSession(account: AccountProfile) {
   const [attempt, setAttempt] = useState(0);
   const [expenseRevision, setExpenseRevision] = useState(0);
   const [startupSyncFinished, setStartupSyncFinished] = useState(false);
+  const [refreshError, setRefreshError] = useState<string | null>(null);
   const session = useRef<AbortController | null>(null);
   const financeSync = useRef<AbortController | null>(null);
+  const syncWork = useRef<Promise<void>>(Promise.resolve());
+  const refreshAfterCreate = useRef(false);
   const cloudDeletionConfirmed = useRef(false);
   const wakeSync = useRef<() => void>(() => {});
   const { id, name, email, picture } = account;
+
+  const serializeSync = useCallback(function serialize<T>(work: () => Promise<T>) {
+    const request = syncWork.current.then(work, work);
+    syncWork.current = request.then(() => undefined, () => undefined);
+    return request;
+  }, []);
+
+  const refreshFinanceSnapshot = useCallback(async (signal: AbortSignal, reportError = false) => {
+    try {
+      const token = await financeAccessToken(getCredentials);
+      const snapshot = await downloadFinanceSnapshot(token, signal);
+      const onboarded = await saveCloudFinanceSnapshot({ id, name, email, picture }, snapshot, signal);
+      if (onboarded && (!snapshot.currency || snapshot.monthlyIncomeMinor === null)) {
+        throw new Error('Account profile is incomplete');
+      }
+      const localAccount = onboarded ? await loadOfflineAccount(id) : null;
+      if (onboarded && (!localAccount?.currency || localAccount.monthlyIncomeMinor === null)) {
+        throw new Error('Local finance profile is incomplete');
+      }
+      if (signal.aborted) return;
+      setExpenseRevision((previous) => previous + 1);
+      setRefreshError(null);
+      setState(onboarded && localAccount?.currency && localAccount.monthlyIncomeMinor !== null
+        ? {
+          status: 'ready', currency: localAccount.currency,
+          monthlyIncomeMinor: localAccount.monthlyIncomeMinor,
+        }
+        : { status: 'onboarding' });
+    } catch (error) {
+      if (error instanceof FinanceApiError && error.status === 410) {
+        setRefreshError(null);
+        setState({ status: 'deletion' });
+        return;
+      }
+      if (reportError && !signal.aborted) {
+        setRefreshError(financeErrorMessage(error, 'FinBuddy couldn’t refresh your finances. Try again.'));
+      }
+      throw error;
+    }
+  }, [getCredentials, id, name, email, picture]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -68,16 +114,19 @@ export function useFinanceSession(account: AccountProfile) {
         hasCachedAccount = true;
       }
       try {
-        const token = await financeAccessToken(getCredentials);
-        const snapshot = await downloadFinanceSnapshot(token, signal);
-        const onboarded = await saveCloudFinanceSnapshot({ id, name, email, picture }, snapshot, signal);
-        if (onboarded && (!snapshot.currency || snapshot.monthlyIncomeMinor === null)) {
-          throw new Error('Account profile is incomplete');
-        }
-        const localAccount = onboarded ? await loadOfflineAccount(id) : null;
-        if (onboarded && (!localAccount?.currency || localAccount.monthlyIncomeMinor === null)) {
-          throw new Error('Local finance profile is incomplete');
-        }
+        const { onboarded, localAccount } = await serializeSync(async () => {
+          const token = await financeAccessToken(getCredentials);
+          const snapshot = await downloadFinanceSnapshot(token, signal);
+          const onboarded = await saveCloudFinanceSnapshot({ id, name, email, picture }, snapshot, signal);
+          if (onboarded && (!snapshot.currency || snapshot.monthlyIncomeMinor === null)) {
+            throw new Error('Account profile is incomplete');
+          }
+          const localAccount = onboarded ? await loadOfflineAccount(id) : null;
+          if (onboarded && (!localAccount?.currency || localAccount.monthlyIncomeMinor === null)) {
+            throw new Error('Local finance profile is incomplete');
+          }
+          return { onboarded, localAccount };
+        });
         if (signal.aborted) return;
         setExpenseRevision((previous) => previous + 1);
         setState(onboarded && localAccount?.currency && localAccount.monthlyIncomeMinor !== null
@@ -104,7 +153,7 @@ export function useFinanceSession(account: AccountProfile) {
     }
     void load();
     return () => controller.abort();
-  }, [id, name, email, picture, getCredentials, attempt]);
+  }, [id, name, email, picture, getCredentials, attempt, serializeSync]);
 
   // Apply the startup snapshot before uploading queued changes.
   const ready = state.status === 'ready' && startupSyncFinished;
@@ -113,46 +162,59 @@ export function useFinanceSession(account: AccountProfile) {
     const controller = new AbortController();
     financeSync.current = controller;
     const { signal } = controller;
-    let running = false;
     async function drain() {
-      if (running || signal.aborted) return;
-      running = true;
-      try {
-        while (!signal.aborted) {
-          const income = await readIncomeMutation(id);
-          if (income && !signal.aborted) {
-            try {
-              const token = await financeAccessToken(getCredentials);
-              await updateFinanceIncome(income.monthlyIncomeMinor, token, signal);
-              await confirmIncomeMutation(id, income.monthlyIncomeMinor, signal);
-            } catch {
-              if (!signal.aborted) await deferIncomeMutation(id, income.monthlyIncomeMinor);
-            }
-            continue;
-          }
-          const job = await readExpenseMutation(id);
-          if (!job || signal.aborted) break;
-          const { kind, expense } = job.mutation;
+      if (signal.aborted) return;
+      let createdExpense = false;
+      while (!signal.aborted) {
+        const income = await readIncomeMutation(id);
+        if (income && !signal.aborted) {
           try {
             const token = await financeAccessToken(getCredentials);
-            const saved = kind === 'create'
-              ? await createFinanceExpense(expense, token, signal)
-              : kind === 'edit'
-                ? await updateFinanceExpense(expense.id, null, expense, token, signal)
-                : await deleteFinanceExpense(expense.id, token, signal);
-            await confirmExpenseMutation(id, job.id, saved, signal);
+            await updateFinanceIncome(income.monthlyIncomeMinor, token, signal);
+            await confirmIncomeMutation(id, income.monthlyIncomeMinor, signal);
           } catch {
-            if (!signal.aborted) await deferExpenseMutation(id, job.id);
+            if (!signal.aborted) await deferIncomeMutation(id, income.monthlyIncomeMinor);
           }
+          continue;
         }
-      } finally {
-        running = false;
+        const job = await readExpenseMutation(id);
+        if (!job || signal.aborted) break;
+        const { kind, expense } = job.mutation;
+        try {
+          const token = await financeAccessToken(getCredentials);
+          const saved = kind === 'create'
+            ? await createFinanceExpense(expense, token, signal)
+            : kind === 'edit'
+              ? await updateFinanceExpense(expense.id, null, expense, token, signal)
+              : await deleteFinanceExpense(expense.id, token, signal);
+          await confirmExpenseMutation(id, job.id, saved, signal);
+          if (kind === 'create') createdExpense = true;
+        } catch {
+          if (!signal.aborted) await deferExpenseMutation(id, job.id);
+        }
+      }
+      if (createdExpense) refreshAfterCreate.current = true;
+      if (refreshAfterCreate.current && !signal.aborted) {
+        refreshAfterCreate.current = false;
+        await refreshFinanceSnapshot(signal, true);
       }
     }
+    let taskPending = false;
+    let runAgain = false;
     const kick = () => {
-      if (AppState.currentState === 'active' || AppState.currentState === null) {
-        void drain().catch(() => {});
+      if (signal.aborted || (AppState.currentState !== 'active' && AppState.currentState !== null)) return;
+      if (taskPending) {
+        runAgain = true;
+        return;
       }
+      taskPending = true;
+      void serializeSync(drain).catch(() => {}).finally(() => {
+        taskPending = false;
+        if (runAgain && !signal.aborted) {
+          runAgain = false;
+          kick();
+        }
+      });
     };
     wakeSync.current = kick;
     kick();
@@ -166,7 +228,7 @@ export function useFinanceSession(account: AccountProfile) {
       subscription.remove();
       wakeSync.current = () => {};
     };
-  }, [ready, id, getCredentials]);
+  }, [ready, id, getCredentials, refreshFinanceSnapshot, serializeSync]);
 
   async function submitOnboarding(input: OnboardingInput) {
     const signal = session.current?.signal;
@@ -190,6 +252,14 @@ export function useFinanceSession(account: AccountProfile) {
       : current);
     refreshExpenses(signal);
     wakeSync.current();
+  }
+
+  async function refreshFinance() {
+    const signal = getExpenseSignal();
+    await serializeSync(async () => {
+      await refreshFinanceSnapshot(signal);
+      refreshAfterCreate.current = false;
+    });
   }
 
   function getExpenseSignal() {
@@ -265,9 +335,12 @@ export function useFinanceSession(account: AccountProfile) {
     currency: state.status === 'ready' ? state.currency : null,
     monthlyIncomeMinor: state.status === 'ready' ? state.monthlyIncomeMinor : null,
     incomeEditable: state.status === 'ready',
+    refreshAvailable: state.status === 'ready' && startupSyncFinished,
+    refreshError,
     expenseRevision,
     submitOnboarding,
     updateMonthlyIncome,
+    refreshFinance,
     submitExpense,
     editExpense,
     removeExpense,

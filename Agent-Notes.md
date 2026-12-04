@@ -515,3 +515,15 @@ Built-in ImageGen prompt used for the artwork.
 - Changed monthly income edits to save locally and enqueue a per-account `income_outbox` row atomically. The background sync worker sends the idempotent income PUT, retries after transient failures, and coalesces newer edits without acknowledging or delaying them when an older request completes. Startup snapshots preserve queued local income; SQLite migration 5 adds the queue, which is deleted with its account.
 - Updated the first-time sync checklist, contributor guidance, and draft privacy policy for local-first income changes.
 - Expo lint, TypeScript, Android JavaScript export, eight runnable API tests, isolated SQLite checks for migration/retry/snapshot preservation/account isolation/cascade, and `git diff --check` passed. Five database-backed API tests remain skipped because no disposable test database is configured. No on-device offline sync test was performed.
+
+## 2026-12-04 15:20 UTC
+
+- Added a Home refresh control beside Settings. It fetches the latest finance snapshot, merges it into SQLite, and refreshes the provider while the local expense and income outboxes remain protected. Snapshot downloads are serialized with startup and background sync to avoid stale-response races.
+- After a newly added expense is confirmed by the background sync worker, the app automatically refreshes the cloud snapshot without delaying the local-first save. Refresh shows a loader, blocks duplicate taps, and reports manual or background refresh errors.
+- Expo lint, TypeScript, Android JavaScript export, and `git diff --check` passed. No on-device UI check was performed.
+
+## 2026-12-04 15:28 UTC
+
+- Marked every Goal 7a checklist item complete per the maintainer's request after they reported the test successful. The production PostgreSQL authenticated check was not independently repeated during this documentation task.
+- Rewrote `changelog.md` in plain, user-facing language to cover refresh, monthly income, expenses and offline sync, onboarding, account deletion, budget behavior, limitations, and installation.
+- `git diff --check` passed. Expo lint and TypeScript had passed for the preceding app change; no additional on-device verification was performed during this documentation update.

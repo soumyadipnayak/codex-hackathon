@@ -1,4 +1,5 @@
 import { FontAwesomeFreeSolid } from '@react-native-vector-icons/fontawesome-free-solid';
+import type { ComponentProps } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { formatExpenseDate, formatMoney, type Expense } from '@/finance/expenses';
@@ -6,22 +7,53 @@ import { useFinance } from '@/finance/finance-provider';
 import { useBrandPalette } from '@/hooks/use-brand-palette';
 
 export function ExpenseRow({ expense }: { expense: Expense }) {
-  const colors = useBrandPalette();
   const { categories } = useFinance();
   const category = categories[expense.category];
+  return (
+    <ExpenseLine
+      icon={category.icon}
+      iconColor={category.ink}
+      iconBackground={category.color}
+      title={expense.title}
+      detail={`${category.label} · ${formatExpenseDate(expense.occurredOn)}`}
+      amount={formatMoney(expense.amountMinor, expense.currency)}
+    />
+  );
+}
 
+export function MonthlyExpenseRow({ amountMinor, currency }: { amountMinor: number; currency: string }) {
+  const colors = useBrandPalette();
+  return (
+    <ExpenseLine
+      icon="calendar-days"
+      iconColor={colors.accent}
+      iconBackground={colors.softGreen}
+      title="Monthly expense"
+      detail="Onboarding estimate"
+      amount={formatMoney(amountMinor, currency)}
+    />
+  );
+}
+
+function ExpenseLine({ icon, iconColor, iconBackground, title, detail, amount }: {
+  icon: ComponentProps<typeof FontAwesomeFreeSolid>['name'];
+  iconColor: string;
+  iconBackground: string;
+  title: string;
+  detail: string;
+  amount: string;
+}) {
+  const colors = useBrandPalette();
   return (
     <View style={[styles.row, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-      <View style={[styles.icon, { backgroundColor: category.color }]}>
-        <FontAwesomeFreeSolid name={category.icon} size={16} color={category.ink} accessible={false} />
+      <View style={[styles.icon, { backgroundColor: iconBackground }]}>
+        <FontAwesomeFreeSolid name={icon} size={16} color={iconColor} accessible={false} />
       </View>
       <View style={styles.details}>
-        <Text style={[styles.title, { color: colors.ink }]}>{expense.title}</Text>
-        <Text style={[styles.meta, { color: colors.secondary }]}>
-          {category.label} · {formatExpenseDate(expense.occurredOn)}
-        </Text>
+        <Text style={[styles.title, { color: colors.ink }]}>{title}</Text>
+        <Text style={[styles.meta, { color: colors.secondary }]}>{detail}</Text>
       </View>
-      <Text style={[styles.amount, { color: colors.ink }]}>{formatMoney(expense.amountMinor)}</Text>
+      <Text style={[styles.amount, { color: colors.ink }]}>{amount}</Text>
     </View>
   );
 }

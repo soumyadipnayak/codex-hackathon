@@ -27,8 +27,8 @@ export function BudgetCard({ budget, summary, categories }: {
         <Text style={styles.caption}>Expected expenses</Text>
         <Text style={styles.caption}>{formatBudgetMonth(budget.month)}</Text>
       </View>
-      <Text style={styles.expected}>{budget.expectedMinor === null ? 'No forecast yet' : formatMoney(budget.expectedMinor)}</Text>
-      <Text style={styles.spent}>{formatMoney(summary.spentMinor)} spent</Text>
+      <Text style={styles.expected}>{budget.expectedMinor === null ? 'No forecast yet' : formatMoney(budget.expectedMinor, budget.currency)}</Text>
+      <Text style={styles.spent}>{formatMoney(summary.spentMinor, budget.currency)} spent</Text>
 
       <View style={[styles.breakdown, stackChart && styles.stacked]}>
         <View style={stackChart && styles.chartCentered}>
@@ -40,7 +40,7 @@ export function BudgetCard({ budget, summary, categories }: {
               <View style={[styles.dot, { backgroundColor: color }]} />
               <Text style={styles.legendLabel}>{label}</Text>
               <Text style={[styles.legendAmount, amountMinor !== null && amountMinor < 0 && styles.negative]}>
-                {amountMinor === null ? '—' : formatMoney(amountMinor)}
+                {amountMinor === null ? '—' : formatMoney(amountMinor, budget.currency)}
               </Text>
             </View>
           ))}

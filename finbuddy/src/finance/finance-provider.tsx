@@ -30,10 +30,14 @@ export function FinanceProvider({ account, children }: PropsWithChildren<{ accou
   }, [id, name, email, picture, month, attempt]);
 
   if (state.status !== 'ready' || state.data.budget.month !== month) {
-    return <FinanceStatus error={state.status === 'error'} retry={() => {
+    return <FinanceStatus
+      message={state.status === 'error' ? 'FinBuddy couldn’t open local storage.' : 'Loading your finances…'}
+      error={state.status === 'error'}
+      retry={() => {
       setState({ status: 'loading' });
       setAttempt((previous) => previous + 1);
-    }} />;
+      }}
+    />;
   }
 
   return <FinanceContext.Provider value={state.data}>{children}</FinanceContext.Provider>;
@@ -45,14 +49,14 @@ export function useFinance() {
   return data;
 }
 
-function FinanceStatus({ error, retry }: { error: boolean; retry: () => void }) {
+export function FinanceStatus({ message, error, retry }: { message: string; error: boolean; retry: () => void }) {
   const colors = useBrandPalette();
   const signOut = useSignOut();
 
   return (
     <SafeAreaView style={[styles.status, { backgroundColor: colors.background }]}>
       <Text accessibilityRole={error ? 'alert' : undefined} style={{ color: colors.ink }}>
-        {error ? 'FinBuddy couldn’t open local storage.' : 'Loading your finances…'}
+        {message}
       </Text>
       {error ? (
         <>

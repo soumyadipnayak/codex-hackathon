@@ -3,9 +3,13 @@ import * as SplashScreen from 'expo-splash-screen';
 import { Platform, useColorScheme } from 'react-native';
 
 import { authConfig } from '@/auth/config';
+import { getDisplayName } from '@/auth/profile';
 import { auth0Sdk, useAuth0 } from '@/auth/sdk';
 import { AnimatedSplashOverlay } from '@/components/animated-icon';
 import { AuthScreen } from '@/components/auth-screen';
+import type { AccountProfile } from '@/finance/database';
+import { FinanceStatus } from '@/finance/finance-provider';
+import { OnboardingContext, useFinanceSession } from '@/finance/finance-session';
 
 void SplashScreen.preventAutoHideAsync();
 
@@ -47,13 +51,44 @@ function ProtectedRoutes() {
     return <AuthScreen message="Checking your session…" loading />;
   }
 
-  const signedIn = Boolean(user?.sub);
+  if (user?.sub) {
+    const account = {
+      id: user.sub,
+      name: getDisplayName(user) ?? null,
+      email: user.email?.trim() || null,
+      picture: user.picture?.trim() || null,
+    };
+    return <SignedInRoutes key={account.id} account={account} />;
+  }
+  return <AccountRoutes status="signed-out" />;
+}
+
+function SignedInRoutes({ account }: { account: AccountProfile }) {
+  const { state, retry, submitOnboarding } = useFinanceSession(account);
+  if (state.status === 'syncing' || state.status === 'error') {
+    return <FinanceStatus
+      message={state.status === 'error' ? state.message : 'Syncing your FinBuddy account…'}
+      error={state.status === 'error'}
+      retry={retry}
+    />;
+  }
+  return (
+    <OnboardingContext.Provider value={submitOnboarding}>
+      <AccountRoutes status={state.status} />
+    </OnboardingContext.Provider>
+  );
+}
+
+function AccountRoutes({ status }: { status: 'signed-out' | 'onboarding' | 'ready' }) {
   return (
     <Stack screenOptions={{ headerShown: false }}>
-      <Stack.Protected guard={!signedIn}>
+      <Stack.Protected guard={status === 'signed-out'}>
         <Stack.Screen name="login" />
       </Stack.Protected>
-      <Stack.Protected guard={signedIn}>
+      <Stack.Protected guard={status === 'onboarding'}>
+        <Stack.Screen name="onboarding" />
+      </Stack.Protected>
+      <Stack.Protected guard={status === 'ready'}>
         <Stack.Screen name="(app)" />
         <Stack.Screen name="settings" options={{ title: 'Settings' }} />
       </Stack.Protected>

@@ -9,9 +9,16 @@ const retryDelayMs = 30_000;
 export const apiConnectionConfigured =
   baseUrl?.startsWith('https://') === true || (allowLocalHttp && baseUrl?.startsWith('http://') === true);
 
-async function checkHealth(apiUrl: string): Promise<void> {
+function throwIfCancelled(signal?: AbortSignal | null) {
+  if (signal?.aborted) throw new Error('FinBuddy API request was cancelled');
+}
+
+async function checkHealth(apiUrl: string, signal?: AbortSignal | null): Promise<void> {
+  throwIfCancelled(signal);
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), healthCheckTimeoutMs);
+  const abort = () => controller.abort();
+  signal?.addEventListener('abort', abort);
+  const timeout = setTimeout(abort, healthCheckTimeoutMs);
 
   try {
     const response = await fetch(`${apiUrl}/health`, {
@@ -27,20 +34,38 @@ async function checkHealth(apiUrl: string): Promise<void> {
     }
   } finally {
     clearTimeout(timeout);
+    signal?.removeEventListener('abort', abort);
   }
 }
 
-async function waitForApi(onRetry?: () => void): Promise<string> {
+function waitForRetry(signal?: AbortSignal | null) {
+  throwIfCancelled(signal);
+  return new Promise<void>((resolve, reject) => {
+    const abort = () => {
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', abort);
+      reject(new Error('FinBuddy API request was cancelled'));
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', abort);
+      resolve();
+    }, retryDelayMs);
+    signal?.addEventListener('abort', abort);
+  });
+}
+
+async function waitForApi(onRetry?: () => void, signal?: AbortSignal | null): Promise<string> {
   if (!baseUrl || !apiConnectionConfigured) {
     throw new Error('FinBuddy API URL is missing or unsupported');
   }
 
   try {
-    await checkHealth(baseUrl);
+    await checkHealth(baseUrl, signal);
   } catch {
+    throwIfCancelled(signal);
     onRetry?.();
-    await new Promise<void>((resolve) => setTimeout(resolve, retryDelayMs));
-    await checkHealth(baseUrl);
+    await waitForRetry(signal);
+    await checkHealth(baseUrl, signal);
   }
 
   return baseUrl;
@@ -51,10 +76,8 @@ export async function requestApi(
   options?: RequestInit,
   onRetry?: () => void,
 ): Promise<Response> {
-  const apiUrl = await waitForApi(onRetry);
-  if (options?.signal?.aborted) {
-    throw new Error('FinBuddy API request was cancelled');
-  }
+  const apiUrl = await waitForApi(onRetry, options?.signal);
+  throwIfCancelled(options?.signal);
   return fetch(`${apiUrl}${path}`, options);
 }
 

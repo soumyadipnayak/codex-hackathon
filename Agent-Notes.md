@@ -605,3 +605,13 @@ Built-in ImageGen prompt used for the artwork.
 - Changed the Android production draft workflow to build a signed AAB, derive and verify a signed universal APK for direct downloads, and attach both files to a draft GitHub release. Alpha continues to build an APK for its draft prerelease.
 - Added the PhonePe Appstore AAB upload with the documented authorization header and multipart fields. It uses PHONEPE_APPSTORE_API_TOKEN and four signing secrets scoped to the prod environment. The workflow checks the keystore certificate against the Expo-signed AAB and preserves the GitHub draft if the store upload fails.
 - Passed Expo lint, TypeScript, workflow YAML and Bash checks, profile and branch checks, mocked PhonePe success and error cases, and Git whitespace checks. Matched the bundletool checksum to its official release asset. No GitHub workflow, production build, or live store upload was run. [PhonePe AAB guide](https://developer.phonepeappstore.com/docs/aab) [Expo Build configuration](https://docs.expo.dev/eas/json/)
+
+## 2026-12-11 04:45 UTC
+
+- Confirmed how to export the existing Expo production Android keystore and map its file, passwords, and alias to the PhonePe GitHub environment secrets. Checked PowerShell Base64 encoding with a synthetic fixture. No signing credentials were downloaded or read. [Expo credential export](https://docs.expo.dev/app-signing/syncing-credentials/)
+
+## 2026-12-11 04:54 UTC
+
+- Automated the PhonePe signing handoff with the Expo Build success hook. Verified that pinned EAS CLI and build tools 28.0.0 restore the Android credential files before the hook runs and clean up their own local build directory afterward.
+- The production workflow reuses the existing Expo-managed keystore. The hook writes owner-only files into a private runner directory for APK generation and the authorized PhonePe upload. The workflow removes the files afterward and requires only PHONEPE_APPSTORE_API_TOKEN in addition to existing Expo configuration.
+- Expo lint, TypeScript, workflow YAML and Bash syntax, synthetic signing handoff and keytool checks, mocked PhonePe success and failure cases, and Git whitespace checks passed. No production signing credentials were read locally, no release workflow was dispatched, and the live upload remains unverified. [Expo build lifecycle](https://docs.expo.dev/build-reference/npm-hooks/)

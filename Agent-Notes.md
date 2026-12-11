@@ -567,3 +567,35 @@ Built-in ImageGen prompt used for the artwork.
 
 - Reproduced the reported `get_logger()` TypeError on `/health` with FastAPI 0.165.1 and an isolated OpenTelemetry API 1.46.0 install. FastAPI passes optional logger arguments positionally, and OpenTelemetry made them keyword-only. Added an `opentelemetry-api<1.46` dependency bound to keep API installs compatible. [FastAPI call site](https://github.com/fastapi/fastapi/blob/0.165.1/fastapi/telemetry/_asgi.py) [OpenTelemetry signature change](https://github.com/open-telemetry/opentelemetry-python/pull/5934)
 - Verified dependency resolution and package consistency with OpenTelemetry API 1.45.3. `/health` returned 200 in both modes, and the docs returned 200 with `ENV=local` and 404 with `ENV=production`. Eight API tests and Git whitespace checks passed. Five PostgreSQL tests were skipped because no disposable test database was configured. No hosted deployment was run.
+
+## 2026-12-05 08:14 UTC
+
+- Reviewed all 850 lines of the supplied production log for December 5, 07:28:55 to 08:05:19 UTC. Parsed 841 HTTP requests and nine server lifecycle lines. Two scanner IPs generated 331 HTTP 404 responses. One of those IPs received HTTP 200 only on the public health endpoint. No successful write was logged.
+- Cross-checked the four other non-health successes against the Android sync client and the API's Auth0 token validation and account scoping. The two bootstrap and expense read pairs from a separate IP match the normal sync sequence. The excerpt contains no response payloads or authenticated subjects, and the deployed revision and caller were unverified. A full hour of logs and independent authentication or production audit records were unavailable. The supplied excerpt showed no confirmed unauthorized access.
+
+## 2026-12-05 08:16 UTC
+
+- The maintainer confirmed that the source IP for the two bootstrap and two expense reads is known and safe. All 331 scanner requests outside the public health endpoint returned HTTP 404. The production excerpt shows no successful attack. Coverage remains 36 minutes and 24 seconds.
+
+## 2026-12-05 08:21 UTC
+
+- Checked Render and Cloudflare documentation for free firewall options for the public FinBuddy API. Render includes automatic DDoS protection. Web-service IP allowlists require a Scale or Enterprise workspace. Cloudflare Free supports custom WAF rules for a proxied API domain, and Render supports disabling its default hostname after a custom domain is active. No service, DNS, or firewall settings were changed. [Render inbound IP rules](https://render.com/docs/inbound-ip-rules) [Render custom domains](https://render.com/docs/custom-domains#disabling-your-onrendercom-subdomain) [Cloudflare WAF custom rules](https://developers.cloudflare.com/waf/custom-rules/)
+
+## 2026-12-05 08:22 UTC
+
+- The maintainer confirmed that both FinBuddy API environments already use Cloudflare proxying. The supplied origin logs omit the request hostname, so they do not establish whether probes arrived through the custom domains or the default Render hostnames. Cloudflare Security Events on Free shows sampled events. Render subdomain settings and Cloudflare rules were not independently checked or changed. [Cloudflare Security Events](https://developers.cloudflare.com/waf/analytics/security-events/) [Render custom domains](https://render.com/docs/custom-domains#disabling-your-onrendercom-subdomain)
+
+## 2026-12-05 08:24 UTC
+
+- The maintainer disabled the default Render subdomain for production and chose to keep the development Render subdomain enabled for debugging. Both environments use Cloudflare-proxied custom hostnames. Recorded the decision. No settings were changed or independently verified.
+
+## 2026-12-11 03:50 UTC
+
+- Added the PhonePe Appstore link to the public homepage using the supplied orange logo on a dark background. The download grid shows both links side by side above 736 px and stacks them at 736 px and below.
+- Checked the grid, logo loading, focus outline, and link targets at seven viewport widths in both site themes using headless Chrome. The supplied short URL redirected to the FinBuddy listing and returned HTTP 200. JavaScript syntax and Git whitespace checks passed. No deployment was run.
+
+## 2026-12-11 04:12 UTC
+
+- Gave the two public-site download buttons equal grid widths and shared padding and minimum height. Kept PhonePe first and retained the existing responsive breakpoint.
+- Finalized and dated the privacy policy. Replaced technical sign-in and storage terms with plain language. Described Auth0 account IDs in the cloud finance database, the existing service providers, the limits on data sharing, and what happens when users delete their accounts.
+- Headless Chrome verified exact button width and height equality at seven viewport widths, PhonePe-first placement, logo loading, and the privacy page and its local links. JavaScript syntax and Git whitespace checks passed. No deployment was run.

@@ -668,3 +668,49 @@ Built-in ImageGen prompt used for the artwork.
 
 - Organized the Android release workflow into five phases. Production builds and verifies the AAB and attaches it to a GitHub draft first. GitHub Actions runs APK generation and attachment alongside the PhonePe AAB upload on the same runner. Cleanup waits for both branches and the alpha profile still creates its APK-only draft.
 - YAML structure, workflow ordering, production guards, Bash syntax, and Git whitespace checks passed. No live run was dispatched. [GitHub Actions parallel steps](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idstepsparallel)
+
+## 2026-12-11 11:01 UTC
+
+- Verified through GitHub metadata that v1.8.0 is published and mutable. Checked the workflow tag guard and Expo remote Android version-code increment. Advised retaining the published release and using a new patch tag for a rebuild. No release, tag, or store submission was changed.
+
+## 2026-12-11 15:38 UTC
+
+- Added API-scoped ignore rules for generated setuptools *.egg-info/ directories and the API's local uv.lock. The documented lockfile-free setup installs from pyproject.toml, so dependency versions may vary across fresh installs. The live Render build command was not inspected.
+- Verified the rules with git check-ignore, confirmed both artifacts are untracked, and ran git diff --check.
+
+## 2026-12-11 15:54 UTC
+
+- Audited the planned JDK 19 to 25 migration. Both Android project copies use Gradle 9.4.1 and AGP 9.2.1. Gradle supports JDK 25 and Android documents JDK 17 as the AGP minimum and default. The Android release workflow pins Java 17.
+- Confirmed both local Gradle projects reference the short-path NDK and CMake copies in C:\fb-eee7a. CMake 3.22.1, Ninja 1.12.1, and NDK Clang 18.0.2 each reported their versions. Found no Java executable in that folder. The current process JAVA_HOME still points to JDK 19 and PATH resolves through Oracle javapath.
+- Expo lint and TypeScript passed. JDK 25 was not present in the checked install locations, so a JDK 25 Android build remains unverified. No Java installation or configuration was changed. [Gradle compatibility](https://docs.gradle.org/current/userguide/compatibility.html) [AGP compatibility](https://developer.android.com/build/releases/agp-9-2-0-release-notes)
+
+## 2026-12-11 15:57 UTC
+
+- Confirmed JAVA_HOME is absent from both persistent Windows environment registry keys. The Codex shell sees the JDK 19 path even with PowerShell profiles disabled. Found no matching setting in the inspected VS Code user and profile settings. The source of the session-level value was not established. No environment settings were changed.
+
+## 2026-12-11 16:15 UTC
+
+- Reproduced the stale process JAVA_HOME error for JDK 19. Windows user and machine JAVA_HOME were both unset, and Oracle javapath resolved to JDK 25.0.5.1.
+- Verified the Android wrapper reports Gradle 9.4.1 and JDK 25.0.5.1 after setting the shell variable. In PowerShell, set `$env:JAVA_HOME` to C:\Program Files\Java\jdk-25.0.5.1 and use [Environment]::SetEnvironmentVariable with User scope to persist it. Restart VS Code to pick up the user setting.
+- No persistent environment setting was changed and no Android build was run. [Gradle Java compatibility](https://docs.gradle.org/current/userguide/compatibility.html)
+
+
+## 2026-12-11 16:17 UTC
+
+- Found the original JDK 19 setup in Windows PowerShell history. It set JAVA_HOME in both the Windows user environment and the running PowerShell process.
+- JAVA_HOME is now absent from the user and machine environment but still appears in the Codex shell with profiles disabled. The exact parent process retaining the value was not established. No Java settings were changed.
+
+## 2026-12-11 16:19 UTC
+
+- Confirmed C:\Program Files\Java\latest\jdk-25 is a junction to JDK 25.0.5.1. Gradle 9.4.1 reported that JDK for both launcher and daemon with JAVA_HOME set to the junction. The latest directory itself has no bin\java.exe.
+- The wrapper check used a temporary shell setting. No persistent Java settings were changed and no Android build was run.
+
+## 2026-12-11 16:23 UTC
+
+- Reproduced the Gradle 9.4.1 assembleDebug failure with JDK 25.0.5.1. The stack trace fails in DaemonCompatibilitySpec while checking an idle daemon. Confirmed the uninstalled JDK 19 path is stored in the version-specific user daemon registry.bin.
+- Verified that gradlew.bat --no-daemon help completes project configuration, although the single-use daemon still logs stale-path warnings during expiration checks. Expo lint and TypeScript passed. The daemon registry was left in place and APK assembly was not re-run with the workaround. [Gradle daemon registry discussion](https://discuss.gradle.org/t/gradle-is-trying-to-use-a-jdk-that-has-been-uninstalled-from-my-system/43202)
+
+## 2026-12-11 16:27 UTC
+
+- Updated the draft Android workflow to use Node.js 26 LTS and Temurin JDK 25 via actions/setup-java@v6.
+- Parsed the workflow YAML and asserted both runtime settings. Git whitespace checks passed. No GitHub Actions run was dispatched.

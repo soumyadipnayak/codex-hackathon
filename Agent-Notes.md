@@ -645,3 +645,26 @@ Built-in ImageGen prompt used for the artwork.
 
 - Rewrote changelog.md for FinBuddy 1.8.0 against the published v1.7.0 tag. Verified the exact file differences with the GitHub tag tree and checked the release notes against the current code and staged workflow changes. Kept the notes focused on custom-domain sign-in, PhonePe distribution, privacy, and backend updates.
 - Git whitespace checks passed. No release or deployment was started. [Release comparison](https://github.com/soumyadipnayak/codex-hackathon/compare/v1.7.0...main)
+
+## 2026-12-11 06:44 UTC
+
+- Reviewed PhonePe HTTP 409 behavior. PhonePe documents a conflict for a version already under review. A saved draft alone was not established as the cause. The workflow preserves the GitHub draft and AAB when the store upload fails. No store submission was changed. [PhonePe publishing guide](https://developer.phonepeappstore.com/docs/how-to-publish-app-on-phonepeappstore)
+
+## 2026-12-11 10:39 UTC
+
+- Verified that production APK generation compares the AAB certificate with the Expo keystore certificate, passes the same keystore and alias to bundletool, and runs apksigner verification. GitHub run 48730594208 completed those steps before the separate PhonePe upload failed. No build was started and no credentials were read.
+
+## 2026-12-11 10:47 UTC
+
+- Replaced the production PhonePe curl upload with the PhonePe Indus Appstore Marketplace action pinned to its v1 commit. Wired PHONEPE_APPSTORE_API_TOKEN and encrypted_file, encrypting the existing Expo keystore on the runner and masking temporary signing outputs. No extra GitHub secrets are required.
+- Validated the YAML and Bash, confirmed encrypted keystore round-trip with the pinned action OpenSSL options, and tested rejection of inputs that the action cannot safely interpolate. Git whitespace checks passed. The pinned action uses the Indus API hostname. No production run or live upload was started. [Marketplace action](https://github.com/marketplace/actions/indus-appstore-release)
+
+## 2026-12-11 10:49 UTC
+
+- Switched the pinned PhonePe upload action to file mode so it uses the existing temporary Expo keystore directly. Removed the encryption step and moved the masked signing outputs into production APK generation. The single upload step still uses PHONEPE_APPSTORE_API_TOKEN.
+- YAML, Bash syntax, workflow wiring, and Git whitespace checks passed. No live upload was run.
+
+## 2026-12-11 10:55 UTC
+
+- Organized the Android release workflow into five phases. Production builds and verifies the AAB and attaches it to a GitHub draft first. GitHub Actions runs APK generation and attachment alongside the PhonePe AAB upload on the same runner. Cleanup waits for both branches and the alpha profile still creates its APK-only draft.
+- YAML structure, workflow ordering, production guards, Bash syntax, and Git whitespace checks passed. No live run was dispatched. [GitHub Actions parallel steps](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idstepsparallel)

@@ -7,12 +7,13 @@ class Settings(BaseSettings):
     auth0_issuer: AnyHttpUrl
     auth0_audience: str
     database_url: SecretStr
+    auth0_custom_issuer: AnyHttpUrl | None = None
     health_db_token: SecretStr | None = None
     auth0_management_issuer: AnyHttpUrl | None = None
     auth0_management_client_id: str | None = None
     auth0_management_client_secret: SecretStr | None = None
 
-    @field_validator("auth0_issuer", "auth0_management_issuer")
+    @field_validator("auth0_issuer", "auth0_custom_issuer", "auth0_management_issuer")
     @classmethod
     def validate_issuer(cls, issuer: AnyHttpUrl | None) -> AnyHttpUrl | None:
         if issuer is None:
@@ -25,7 +26,7 @@ class Settings(BaseSettings):
             or issuer.query is not None
             or issuer.fragment is not None
         ):
-            raise ValueError("AUTH0_ISSUER must be an HTTPS tenant or custom domain")
+            raise ValueError("Auth0 issuer must be an HTTPS tenant or custom domain")
         return issuer
 
     @field_validator("auth0_audience")

@@ -52,9 +52,21 @@ The public site is a separate static project. It hosts the product overview and 
 
 - The [website workflow](.github/workflows/deploy-finbuddy-pfw.yml) deploys the static site from `main` to GitHub Pages.
 - The manual [Android alpha workflow](.github/workflows/draft-android-alpha.yml) uses Expo Build to produce a signed APK from `develop` and attaches it to a draft GitHub prerelease. The release body comes from [the changelog](changelog.md).
-- The manual [Android production workflow](.github/workflows/draft-android-production.yml) builds a signed APK from `main` and attaches it to a draft stable release. It uses the same [changelog](changelog.md) for the release body.
+- The manual [Android production workflow](.github/workflows/draft-android-production.yml) builds a signed AAB from `main`, generates a signed `release.apk` from the same bundle for the website download, and attaches both to a draft GitHub release using [the changelog](changelog.md). It then uploads the AAB and signing material to PhonePe Appstore for `com.finbuddy.app`. Check the version in the PhonePe Developer Console for its review and publication status. [PhonePe API reference](https://developer.phonepeappstore.com/docs/devTools) · [AAB upload guide](https://developer.phonepeappstore.com/docs/aab)
 - In GitHub Actions, set `EXPO_PUBLIC_API_URL` and `EXPO_PUBLIC_AUTH0_AUDIENCE` for `develop` (alpha) and `prod` (production). Use the corresponding Render service URL and Auth0 API identifier. The shared build workflow requires both values before it starts an EAS build.
 - Set `EXPO_PUBLIC_AUTH0_DOMAIN`, `EXPO_PUBLIC_AUTH0_CLIENT_ID`, `FINBUDDY_EAS_OWNER`, and `FINBUDDY_EAS_PROJECT_ID` as GitHub variables. Shared values can live at repository level, and individual environments can override them. The workflows use the existing `EXPO_TOKEN` secret.
+
+Add these secrets under **Settings → Environments → prod → Environment secrets** for PhonePe production uploads. Use the existing production signing key that matches both the Expo production build and the published app.
+
+| Secret | Value |
+| --- | --- |
+| `PHONEPE_APPSTORE_API_TOKEN` | Raw token from the PhonePe Developer Console. The workflow adds the `O-Bearer` prefix. |
+| `PHONEPE_APPSTORE_KEYSTORE_BASE64` | Base64-encoded production Android keystore file. |
+| `PHONEPE_APPSTORE_KEYSTORE_PASSWORD` | Password for the keystore. |
+| `PHONEPE_APPSTORE_KEY_ALIAS` | Alias of the production signing key. |
+| `PHONEPE_APPSTORE_KEY_PASSWORD` | Password for the private key. |
+
+If the PhonePe request fails after the GitHub draft was created, check whether the version reached the Developer Console. The draft retains the AAB for a manual upload if needed.
 
 ## Cloud finance setup
 

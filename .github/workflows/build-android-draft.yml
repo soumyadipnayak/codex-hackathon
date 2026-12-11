@@ -33,12 +33,12 @@ jobs:
       RELEASE_TAG: ${{ inputs.tag }}
       BUILD_PROFILE: ${{ inputs.profile }}
     steps:
-      - name: Check out the selected commit
+      - name: Step 1 - Check out the selected commit
         uses: actions/checkout@v6
         with:
           persist-credentials: false
 
-      - name: Check PhonePe Appstore configuration
+      - name: Step 1 - Check PhonePe Appstore configuration
         if: inputs.profile == 'production'
         shell: bash
         env:
@@ -48,8 +48,12 @@ jobs:
             echo '::error::Set PHONEPE_APPSTORE_API_TOKEN in the prod GitHub Actions environment.'
             exit 1
           fi
+          if [[ ! "$PHONEPE_APPSTORE_API_TOKEN" =~ ^[a-zA-Z0-9._+/=-]+$ ]]; then
+            echo '::error::The PhonePe action cannot safely pass the API token. Set the raw token only.'
+            exit 1
+          fi
 
-      - name: Check the release tag is available
+      - name: Step 1 - Check the release tag is available
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
@@ -71,31 +75,31 @@ jobs:
             exit 1
           fi
 
-      - name: Set up Node.js
+      - name: Step 1 - Set up Node.js
         uses: actions/setup-node@v6
         with:
           node-version: '22'
           package-manager-cache: false
 
-      - name: Set up Java
+      - name: Step 1 - Set up Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Android SDK
+      - name: Step 1 - Set up Android SDK
         uses: android-actions/setup-android@v3
         with:
           packages: 'platforms;android-36 build-tools;36.0.0 ndk;27.1.12297006 cmake;3.22.1'
 
-      - name: Install app dependencies and check the source
+      - name: Step 1 - Install app dependencies and check the source
         working-directory: finbuddy
         run: |
           npm ci
           npm run lint
           npx --no-install tsc --noEmit
 
-      - name: Build the signed Android artifact locally
+      - name: Step 2 - Build the signed AAB or alpha APK
         id: android
         working-directory: finbuddy
         shell: bash
@@ -150,7 +154,8 @@ jobs:
           unzip -p "$artifact" "$bundle_entry" > /dev/null
           printf 'path=%s\n' "$artifact" >> "$GITHUB_OUTPUT"
 
-      - name: Generate the production APK for direct downloads
+      - name: Step 2 - Verify production signing
+        id: production-signing
         if: inputs.profile == 'production'
         shell: bash
         env:
@@ -162,8 +167,6 @@ jobs:
             exit 1
           fi
           key_alias=$(<"$SIGNING_DIR/key-alias")
-          package_dir=$(mktemp -d "$RUNNER_TEMP/finbuddy-package.XXXXXX")
-          trap 'rm -rf -- "$package_dir"' EXIT
 
           aab_cert=$(keytool -printcert -jarfile "$AAB_PATH" -rfc | openssl x509 -noout -fingerprint -sha256)
           keystore_cert=$(keytool -exportcert -rfc -keystore "$SIGNING_DIR/release.jks" \
@@ -173,65 +176,82 @@ jobs:
             exit 1
           fi
 
-          bundletool="$package_dir/bundletool.jar"
-          curl --fail --silent --show-error --location --output "$bundletool" \
-            'https://github.com/google/bundletool/releases/download/1.18.3/bundletool-all-1.18.3.jar'
-          printf '%s  %s\n' 'a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29' "$bundletool" | sha256sum --check
-          java -jar "$bundletool" build-apks --bundle="$AAB_PATH" \
-            --output="$package_dir/release.apks" --mode=universal \
-            --ks="$SIGNING_DIR/release.jks" --ks-key-alias="$key_alias" \
-            --ks-pass="file:$SIGNING_DIR/keystore-password" --key-pass="file:$SIGNING_DIR/key-password"
-          unzip -p "$package_dir/release.apks" universal.apk > "$RUNNER_TEMP/release.apk"
-          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$RUNNER_TEMP/release.apk"
-          unzip -p "$RUNNER_TEMP/release.apk" assets/index.android.bundle > /dev/null
+          package=$(node -p "require('./finbuddy/app.json').expo.android.package")
+          keystore_password=$(<"$SIGNING_DIR/keystore-password")
+          key_password=$(<"$SIGNING_DIR/key-password")
+          # The pinned upload action interpolates these inputs into a shell command.
+          for name in keystore_password key_password key_alias package; do
+            if [[ ! "${!name}" =~ ^[a-zA-Z0-9._+/=-]+$ ]]; then
+              printf '::error::The PhonePe action cannot safely pass the %s value.\n' "$name"
+              exit 1
+            fi
+          done
+          for value in "$keystore_password" "$key_password" "$key_alias"; do
+            printf '::add-mask::%s\n' "$value"
+          done
+          printf 'package=%s\nkeystore_password=%s\nkey_password=%s\nkey_alias=%s\n' \
+            "$package" "$keystore_password" "$key_password" "$key_alias" >> "$GITHUB_OUTPUT"
 
-      - name: Create the draft GitHub release
+      - name: Step 2 - Create the draft GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
           ANDROID_ARTIFACT: ${{ steps.android.outputs.path }}
         shell: bash
         run: |
           release_flags=()
-          assets=("$ANDROID_ARTIFACT")
           if [[ "$BUILD_PROFILE" == alpha ]]; then
             release_flags=(--prerelease --latest=false)
-          else
-            assets+=("$RUNNER_TEMP/release.apk")
           fi
-          gh release create "$RELEASE_TAG" "${assets[@]}" \
+          gh release create "$RELEASE_TAG" "$ANDROID_ARTIFACT" \
             --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \
             --title "FinBuddy Android $RELEASE_TAG" \
             --notes-file changelog.md \
             --draft "${release_flags[@]}"
 
-      - name: Upload the AAB to PhonePe Appstore
-        if: inputs.profile == 'production'
-        shell: bash
-        env:
-          AAB_PATH: ${{ steps.android.outputs.path }}
-          PHONEPE_API_TOKEN: ${{ secrets.PHONEPE_APPSTORE_API_TOKEN }}
-          SIGNING_DIR: ${{ steps.android.outputs.signing_dir }}
-        run: |
-          package=$(node -p "require('./finbuddy/app.json').expo.android.package")
-          upload_dir=$(mktemp -d "$RUNNER_TEMP/finbuddy-phonepe.XXXXXX")
-          trap 'rm -rf -- "$upload_dir"' EXIT
-          key_alias=$(<"$SIGNING_DIR/key-alias")
+      # Steps 3 and 4 share the AAB and signing files on this runner.
+      - parallel:
+          - name: Step 3 - Build and attach the signed APK
+            if: inputs.profile == 'production'
+            shell: bash
+            env:
+              GH_TOKEN: ${{ github.token }}
+              AAB_PATH: ${{ steps.android.outputs.path }}
+              SIGNING_DIR: ${{ steps.android.outputs.signing_dir }}
+            run: |
+              key_alias=$(<"$SIGNING_DIR/key-alias")
+              package_dir=$(mktemp -d "$RUNNER_TEMP/finbuddy-package.XXXXXX")
+              trap 'rm -rf -- "$package_dir"' EXIT
 
-          printf 'Authorization: O-Bearer %s\n' "$PHONEPE_API_TOKEN" | curl --silent --show-error --fail \
-            --connect-timeout 30 --max-time 900 --header @- \
-            --form "file=@$AAB_PATH" --form "file=@$SIGNING_DIR/release.jks" \
-            --form "keyPassword=<$SIGNING_DIR/key-password" --form-string "keystoreAlias=$key_alias" \
-            --form "keystorePassword=<$SIGNING_DIR/keystore-password" \
-            --output "$upload_dir/response.json" \
-            "https://developer-api.phonepeappstore.com/devtools/aab/upgrade/$package"
-          if ! jq -e '.data.id | type == "string" and length > 0' "$upload_dir/response.json" > /dev/null; then
-            echo '::error::PhonePe returned an unexpected upload response. Check the app version in the developer console before retrying.'
-            exit 1
-          fi
-          echo "PhonePe accepted the AAB upload for $package."
+              bundletool="$package_dir/bundletool.jar"
+              curl --fail --silent --show-error --location --output "$bundletool" \
+                'https://github.com/google/bundletool/releases/download/1.18.3/bundletool-all-1.18.3.jar'
+              printf '%s  %s\n' 'a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29' "$bundletool" | sha256sum --check
+              java -jar "$bundletool" build-apks --bundle="$AAB_PATH" \
+                --output="$package_dir/release.apks" --mode=universal \
+                --ks="$SIGNING_DIR/release.jks" --ks-key-alias="$key_alias" \
+                --ks-pass="file:$SIGNING_DIR/keystore-password" --key-pass="file:$SIGNING_DIR/key-password"
+              unzip -p "$package_dir/release.apks" universal.apk > "$RUNNER_TEMP/release.apk"
+              "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$RUNNER_TEMP/release.apk"
+              unzip -p "$RUNNER_TEMP/release.apk" assets/index.android.bundle > /dev/null
+              gh release upload "$RELEASE_TAG" "$RUNNER_TEMP/release.apk" --repo "$GITHUB_REPOSITORY"
 
-      - name: Remove temporary Expo signing files
+          - name: Step 4 - Upload the AAB to PhonePe Appstore
+            if: inputs.profile == 'production'
+            timeout-minutes: 15
+            uses: PhonePe/Indus-Flows@d0b550922eff1366945ffe6137a44609752c6dc4 # v1
+            with:
+              file_path: ${{ steps.android.outputs.path }}
+              file_type: aab
+              package_name: ${{ steps.production-signing.outputs.package }}
+              api_token: ${{ secrets.PHONEPE_APPSTORE_API_TOKEN }}
+              keystore_source: file
+              keystore_path: ${{ steps.android.outputs.signing_dir }}/release.jks
+              keystore_password: ${{ steps.production-signing.outputs.keystore_password }}
+              key_alias: ${{ steps.production-signing.outputs.key_alias }}
+              key_password: ${{ steps.production-signing.outputs.key_password }}
+
+      - name: Step 5 - Remove temporary Expo signing files
         if: always() && steps.android.outputs.signing_dir != ''
         shell: bash
         env:

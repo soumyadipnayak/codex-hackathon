@@ -13,7 +13,7 @@
         "EXPO_PUBLIC_FINBUDDY_BUILD_PROFILE": "production"
       },
       "android": {
-        "buildType": "apk",
+        "buildType": "app-bundle",
         "credentialsSource": "remote",
         "autoIncrement": true,
         "image": "sdk-58"
@@ -24,6 +24,9 @@
       "environment": "preview",
       "env": {
         "EXPO_PUBLIC_FINBUDDY_BUILD_PROFILE": "alpha"
+      },
+      "android": {
+        "buildType": "apk"
       }
     }
   }

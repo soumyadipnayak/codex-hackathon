@@ -52,9 +52,13 @@ The public site is a separate static project. It hosts the product overview and 
 
 - The [website workflow](.github/workflows/deploy-finbuddy-pfw.yml) deploys the static site from `main` to GitHub Pages.
 - The manual [Android alpha workflow](.github/workflows/draft-android-alpha.yml) uses Expo Build to produce a signed APK from `develop` and attaches it to a draft GitHub prerelease. The release body comes from [the changelog](changelog.md).
-- The manual [Android production workflow](.github/workflows/draft-android-production.yml) builds a signed APK from `main` and attaches it to a draft stable release. It uses the same [changelog](changelog.md) for the release body.
+- The manual [Android production workflow](.github/workflows/draft-android-production.yml) builds a signed AAB from `main`, generates a signed `release.apk` from the same bundle for the website download, and attaches both to a draft GitHub release using [the changelog](changelog.md). It then uploads the AAB and signing material to PhonePe Appstore for `com.finbuddy.app`. Check the version in the PhonePe Developer Console for its review and publication status. [PhonePe API reference](https://developer.phonepeappstore.com/docs/devTools) · [AAB upload guide](https://developer.phonepeappstore.com/docs/aab)
 - In GitHub Actions, set `EXPO_PUBLIC_API_URL` and `EXPO_PUBLIC_AUTH0_AUDIENCE` for `develop` (alpha) and `prod` (production). Use the corresponding Render service URL and Auth0 API identifier. The shared build workflow requires both values before it starts an EAS build.
 - Set `EXPO_PUBLIC_AUTH0_DOMAIN`, `EXPO_PUBLIC_AUTH0_CLIENT_ID`, `FINBUDDY_EAS_OWNER`, and `FINBUDDY_EAS_PROJECT_ID` as GitHub variables. Shared values can live at repository level, and individual environments can override them. The workflows use the existing `EXPO_TOKEN` secret.
+
+Add the raw PhonePe Developer Console token as `PHONEPE_APPSTORE_API_TOKEN` under **Settings → Environments → prod → Environment secrets**. The workflow adds the `O-Bearer` prefix. Expo supplies the existing production keystore as part of the local build. A production-only build hook makes it available to the APK generation and PhonePe upload steps in a private runner directory, and the job removes those temporary files afterward. Make sure the Expo signing key matches the key used for the app published on PhonePe.
+
+If the PhonePe request fails after the GitHub draft was created, check whether the version reached the Developer Console. The draft retains the AAB for a manual upload if needed.
 
 ## Cloud finance setup
 

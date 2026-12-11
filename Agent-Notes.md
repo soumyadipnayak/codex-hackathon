@@ -599,3 +599,19 @@ Built-in ImageGen prompt used for the artwork.
 - Gave the two public-site download buttons equal grid widths and shared padding and minimum height. Kept PhonePe first and retained the existing responsive breakpoint.
 - Finalized and dated the privacy policy. Replaced technical sign-in and storage terms with plain language. Described Auth0 account IDs in the cloud finance database, the existing service providers, the limits on data sharing, and what happens when users delete their accounts.
 - Headless Chrome verified exact button width and height equality at seven viewport widths, PhonePe-first placement, logo loading, and the privacy page and its local links. JavaScript syntax and Git whitespace checks passed. No deployment was run.
+
+## 2026-12-11 04:33 UTC
+
+- Changed the Android production draft workflow to build a signed AAB, derive and verify a signed universal APK for direct downloads, and attach both files to a draft GitHub release. Alpha continues to build an APK for its draft prerelease.
+- Added the PhonePe Appstore AAB upload with the documented authorization header and multipart fields. It uses PHONEPE_APPSTORE_API_TOKEN and four signing secrets scoped to the prod environment. The workflow checks the keystore certificate against the Expo-signed AAB and preserves the GitHub draft if the store upload fails.
+- Passed Expo lint, TypeScript, workflow YAML and Bash checks, profile and branch checks, mocked PhonePe success and error cases, and Git whitespace checks. Matched the bundletool checksum to its official release asset. No GitHub workflow, production build, or live store upload was run. [PhonePe AAB guide](https://developer.phonepeappstore.com/docs/aab) [Expo Build configuration](https://docs.expo.dev/eas/json/)
+
+## 2026-12-11 04:45 UTC
+
+- Confirmed how to export the existing Expo production Android keystore and map its file, passwords, and alias to the PhonePe GitHub environment secrets. Checked PowerShell Base64 encoding with a synthetic fixture. No signing credentials were downloaded or read. [Expo credential export](https://docs.expo.dev/app-signing/syncing-credentials/)
+
+## 2026-12-11 04:54 UTC
+
+- Automated the PhonePe signing handoff with the Expo Build success hook. Verified that pinned EAS CLI and build tools 28.0.0 restore the Android credential files before the hook runs and clean up their own local build directory afterward.
+- The production workflow reuses the existing Expo-managed keystore. The hook writes owner-only files into a private runner directory for APK generation and the authorized PhonePe upload. The workflow removes the files afterward and requires only PHONEPE_APPSTORE_API_TOKEN in addition to existing Expo configuration.
+- Expo lint, TypeScript, workflow YAML and Bash syntax, synthetic signing handoff and keytool checks, mocked PhonePe success and failure cases, and Git whitespace checks passed. No production signing credentials were read locally, no release workflow was dispatched, and the live upload remains unverified. [Expo build lifecycle](https://docs.expo.dev/build-reference/npm-hooks/)

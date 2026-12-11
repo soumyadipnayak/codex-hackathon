@@ -13,6 +13,7 @@ from finbuddy_api.finance_models import MonthlyIncomeUpdate
 from finbuddy_api.main import app
 
 ISSUER = "https://tenant.example.com/"
+CUSTOM_ISSUER = "https://auth.example.com/"
 AUDIENCE = "https://api.example.com"
 DATABASE_URL = "postgresql://finbuddy_api:test@localhost/finbuddy"
 HEALTH_DB_TOKEN = "test-operations-token"
@@ -71,6 +72,31 @@ class ApiTests(TestCase):
             response = self.get_subject(self.token(aud=[AUDIENCE, f"{ISSUER}userinfo"]))
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json(), {"sub": "auth0|test-user"})
+
+    def test_auth0_custom_domain_keeps_the_same_finance_account(self):
+        with (
+            patch.dict("os.environ", {"AUTH0_CUSTOM_ISSUER": CUSTOM_ISSUER}),
+            TestClient(app) as client,
+            patch.object(app.state.jwks, "fetch_data", return_value=self.jwks),
+            patch("finbuddy_api.finance.read_account", return_value=None) as read_account,
+            patch("finbuddy_api.finance.bootstrap_response", return_value={"onboarded": False, "categories": []}),
+            patch("finbuddy_api.finance.psycopg.connect"),
+        ):
+            for issuer in (ISSUER, CUSTOM_ISSUER):
+                with self.subTest(issuer=issuer):
+                    token = self.token(iss=issuer, aud=[AUDIENCE, f"{issuer}userinfo"])
+                    response = client.get("/v1/me/bootstrap", headers={"Authorization": f"Bearer {token}"})
+                    self.assertEqual(response.status_code, 200)
+                    self.assertEqual(read_account.call_args.args[1], (ISSUER, "auth0|test-user"))
+
+            for token in (
+                self.token(iss=CUSTOM_ISSUER, signer=self.other_signer),
+                self.token(iss=CUSTOM_ISSUER, aud="wrong-audience"),
+                self.token(iss=CUSTOM_ISSUER.rstrip("/")),
+                self.token(iss="https://other.example.com/"),
+            ):
+                response = client.get("/auth/me", headers={"Authorization": f"Bearer {token}"})
+                self.assertEqual(response.status_code, 401)
 
     def test_invalid_tokens(self):
         expired = datetime.now(timezone.utc) - timedelta(minutes=1)

@@ -615,3 +615,18 @@ Built-in ImageGen prompt used for the artwork.
 - Automated the PhonePe signing handoff with the Expo Build success hook. Verified that pinned EAS CLI and build tools 28.0.0 restore the Android credential files before the hook runs and clean up their own local build directory afterward.
 - The production workflow reuses the existing Expo-managed keystore. The hook writes owner-only files into a private runner directory for APK generation and the authorized PhonePe upload. The workflow removes the files afterward and requires only PHONEPE_APPSTORE_API_TOKEN in addition to existing Expo configuration.
 - Expo lint, TypeScript, workflow YAML and Bash syntax, synthetic signing handoff and keytool checks, mocked PhonePe success and failure cases, and Git whitespace checks passed. No production signing credentials were read locally, no release workflow was dispatched, and the live upload remains unverified. [Expo build lifecycle](https://docs.expo.dev/build-reference/npm-hooks/)
+
+## 2026-12-11 05:27 UTC
+
+- Verified that the public Auth0 custom-domain discovery endpoint returns HTTP 200 with the custom issuer. Generated the matching Android callback from the app configuration with synthetic inputs, and confirmed Auth0 supports adding the new URL alongside the tenant URL in both callback and logout settings.
+- Reviewed backend compatibility. The API validates one issuer and uses it as part of the database account key, so supporting both native app versions requires preserving the existing account mapping. No Auth0 dashboard, app, or API settings were changed. [Auth0 Expo configuration](https://developer.auth0.com/resources/guides/mobile/react-native/expo-authentication) [Auth0 custom domains](https://auth0.com/blog/custom-domains-complete-guide/)
+
+## 2026-12-11 05:30 UTC
+
+- Verified the SHA-256 certificate fingerprint for the published FinBuddy v1.7.0 APK using Android apksigner. The local v1.8.0-alpha.1 APK uses the same signing certificate, and the local debug build has a separate fingerprint. Confirmed Auth0 uses the hashes for Android App Links and that FinBuddy currently uses a custom-scheme callback. No Auth0 settings were changed. [Auth0 React Native SDK](https://github.com/auth0/react-native-auth0) [Android apksigner](https://developer.android.com/tools/apksigner)
+
+## 2026-12-11 05:36 UTC
+
+- Reproduced the alpha session error as an API HTTP 401 from a correctly signed custom-domain token. Added optional AUTH0_CUSTOM_ISSUER validation using the canonical Auth0 tenant keys, without changing the issuer used to look up finance accounts or manage Auth0 users.
+- Confirmed the public canonical and custom JWKS endpoints return the same two signing keys. Nine API tests and Git whitespace checks passed, including both issuers resolving to the same account key and rejection of invalid tokens. Five database integration tests were skipped because a migrated disposable database was not configured.
+- The backend change has not been deployed. The Render service used by alpha needs AUTH0_CUSTOM_ISSUER=https://auth.finbuddy.soumyadipnayak.in/ with the existing AUTH0_ISSUER and AUTH0_AUDIENCE retained. The alpha APK does not require a rebuild for this fix. [Auth0 custom domains](https://auth0.com/blog/custom-domains-complete-guide/)

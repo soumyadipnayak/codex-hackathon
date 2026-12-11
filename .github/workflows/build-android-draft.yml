@@ -12,6 +12,8 @@ on:
     secrets:
       EXPO_TOKEN:
         required: true
+      PHONEPE_APPSTORE_API_TOKEN:
+        required: false
 
 permissions:
   contents: write

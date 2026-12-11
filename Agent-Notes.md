@@ -630,3 +630,18 @@ Built-in ImageGen prompt used for the artwork.
 - Reproduced the alpha session error as an API HTTP 401 from a correctly signed custom-domain token. Added optional AUTH0_CUSTOM_ISSUER validation using the canonical Auth0 tenant keys, without changing the issuer used to look up finance accounts or manage Auth0 users.
 - Confirmed the public canonical and custom JWKS endpoints return the same two signing keys. Nine API tests and Git whitespace checks passed, including both issuers resolving to the same account key and rejection of invalid tokens. Five database integration tests were skipped because a migrated disposable database was not configured.
 - The backend change has not been deployed. The Render service used by alpha needs AUTH0_CUSTOM_ISSUER=https://auth.finbuddy.soumyadipnayak.in/ with the existing AUTH0_ISSUER and AUTH0_AUDIENCE retained. The alpha APK does not require a rebuild for this fix. [Auth0 custom domains](https://auth0.com/blog/custom-domains-complete-guide/)
+
+## 2026-12-11 05:40 UTC
+
+- Rechecked the custom Auth0 issuer allowlist in the current worktree and reran the focused regression. The test confirmed that either configured issuer can access the same canonical account and that invalid tokens remain rejected. Render configuration was not inspected or changed.
+
+## 2026-12-11 06:00 UTC
+
+- Confirmed production workflow run 48724353917 stopped at the PhonePe token preflight even though the prod environment secret exists. The workflow revision passed only EXPO_TOKEN to the reusable workflow. GitHub requires environment secrets to be passed explicitly or inherited.
+- Declared PHONEPE_APPSTORE_API_TOKEN in the shared workflow and passed it by name from the production caller. The existing prod secret supplies the value. The alpha caller does not pass it.
+- Verified the failed job and secret name via read-only GitHub metadata. Workflow YAML, Bash syntax, masked synthetic preflight checks, and Git whitespace passed. No GitHub settings were changed and no workflow was dispatched. [GitHub reusable workflows](https://docs.github.com/en/actions/how-tos/reuse-automations/reuse-workflows#using-inputs-and-secrets-in-a-reusable-workflow)
+
+## 2026-12-11 06:05 UTC
+
+- Rewrote changelog.md for FinBuddy 1.8.0 against the published v1.7.0 tag. Verified the exact file differences with the GitHub tag tree and checked the release notes against the current code and staged workflow changes. Kept the notes focused on custom-domain sign-in, PhonePe distribution, privacy, and backend updates.
+- Git whitespace checks passed. No release or deployment was started. [Release comparison](https://github.com/soumyadipnayak/codex-hackathon/compare/v1.7.0...main)
